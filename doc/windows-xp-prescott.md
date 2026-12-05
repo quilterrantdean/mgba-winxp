@@ -32,6 +32,14 @@ neste pacote. FFmpeg, Lua scripting, Discord RPC e debugger também ficam
 omitidos. O SDL tenta primeiro o renderer Direct3D e recorre ao renderer por
 software, sem exigir uma GPU OpenGL.
 
+Como teste de diagnóstico do crash de menus/encerramento, a build XP do Qt
+também desativa a feature opcional `TABLETEVENT`, que faz o plugin Windows do Qt
+carregar `Wintab32.dll`. Os dumps confirmam que essa DLL estava carregada, mas
+isto ainda não confirma que seja a causa do crash. A alteração retira eventos
+específicos de tablet (por exemplo, pressão e inclinação); não altera o core do
+emulador, e o suporte Qt pode ser reativado ao compilar com
+`MGBA_WINDOWS_XP_QT_TABLET_EVENTS=ON`.
+
 ## Alvo e compatibilidade
 
 - MinGW-w64/GCC `i686` com modelo de threads POSIX; executáveis PE de 32 bits.

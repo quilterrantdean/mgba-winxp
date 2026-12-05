@@ -13,6 +13,24 @@ qt_host_prefix=$(realpath -m "$qt_host_prefix")
 qt_prefix=$(realpath -m "$qt_prefix")
 qt_winpthread_prefix=$(realpath "$qt_winpthread_prefix")
 
+# Qt's Windows platform plugin loads Wintab32 when tablet events are enabled.
+# mGBA does not consume tablet pressure/tilt events; keep the XP build free of
+# that optional path while testing the reported menu/teardown crash. It can be
+# re-enabled for a comparison build with MGBA_WINDOWS_XP_QT_TABLET_EVENTS=ON.
+qt_tablet_events=${MGBA_WINDOWS_XP_QT_TABLET_EVENTS:-OFF}
+case "$qt_tablet_events" in
+	ON)
+		qt_tablet_configure_args=()
+		;;
+	OFF)
+		qt_tablet_configure_args=(-no-feature-tabletevent)
+		;;
+	*)
+		echo "MGBA_WINDOWS_XP_QT_TABLET_EVENTS must be ON or OFF (got: $qt_tablet_events)." >&2
+		exit 2
+		;;
+esac
+
 if [[ ! -f "$qt_winpthread_prefix/lib/libwinpthread.a" ]]; then
 	echo "XP-compatible libwinpthread.a was not found under $qt_winpthread_prefix/lib." >&2
 	exit 1
@@ -108,7 +126,13 @@ run_logged "Qt configure" "$qt_build/configure.log" \
 	-no-dbus \
 	-nomake examples \
 	-nomake tests \
-	-no-warnings-are-errors
+	-no-warnings-are-errors \
+	"${qt_tablet_configure_args[@]}"
+
+if [[ "$qt_tablet_events" == OFF ]] && ! grep -qE '^# *define QT_NO_TABLETEVENT\b' "$qt_build/src/corelib/global/qconfig.h"; then
+	echo "Qt configure did not disable tablet-event support as requested." >&2
+	exit 1
+fi
 
 run_logged "Qt build" "$qt_build/build.log" make -j"${QT_BUILD_JOBS:-2}"
 run_logged "Qt install" "$qt_build/install.log" make install
