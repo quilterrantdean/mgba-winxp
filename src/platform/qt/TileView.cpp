@@ -5,6 +5,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "TileView.h"
 #include "moc_TileView.cpp"
+#include "QtCompat.h"
 
 #include "CoreController.h"
 #include "GBAApp.h"

@@ -5,6 +5,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "ForwarderGenerator3DS.h"
 #include "moc_ForwarderGenerator3DS.cpp"
+#include "QtCompat.h"
 
 #include "ConfigController.h"
 
