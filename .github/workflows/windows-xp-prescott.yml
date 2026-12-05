@@ -224,34 +224,49 @@ jobs:
           qt_prefix="${PWD}/build/qt-target/usr/local/qt5.6"
           sdl_executable=build/xp32/mgba-sdl.exe
           qt_executable=build/xp32/mgba-qt.exe
-          test -f "$sdl_executable"
-          test -f "$qt_executable"
+          fail_verification() {
+            printf '::error title=XP compatibility verification::%s\n' "$1"
+            printf '%s\n' "$1" >&2
+            exit 1
+          }
+          for executable in "$sdl_executable" "$qt_executable"; do
+            if [[ ! -f "$executable" ]]; then
+              fail_verification "Required frontend executable is missing: $executable"
+            fi
+          done
 
           sdl_imports="$(i686-w64-mingw32-objdump -p "$sdl_executable")"
-          i686-w64-mingw32-objdump -f "$sdl_executable" | grep -q 'file format pei-i386'
-          if grep -Eiq 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)' <<< "$sdl_imports"; then
-            echo "The SDL build still depends on an unexpected runtime DLL."
-            grep -Ei 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)' <<< "$sdl_imports"
-            exit 1
+          sdl_file_info="$(i686-w64-mingw32-objdump -f "$sdl_executable")"
+          if ! grep -q 'file format pei-i386' <<< "$sdl_file_info"; then
+            printf '%s\n' "$sdl_file_info"
+            fail_verification "SDL frontend is not a 32-bit Windows PE file: $sdl_executable"
+          fi
+          sdl_runtime_imports="$(grep -Ei 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)' <<< "$sdl_imports" || true)"
+          if [[ -n "$sdl_runtime_imports" ]]; then
+            printf '%s\n' "$sdl_runtime_imports"
+            fail_verification "SDL frontend imports an unexpected runtime DLL: $sdl_executable"
           fi
 
           banned_apis='GetTickCount64|GetSystemTimePreciseAsFileTime|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|SubmitThreadpoolWork|GetThreadId|GetProcessIdOfThread|GetLogicalProcessorInformationEx|CompareStringEx|LCMapStringEx|GetUserDefaultLocaleName|RegGetValueW|CancelIoEx|GetQueuedCompletionStatusEx|SetDefaultDllDirectories|AddDllDirectory|Dwm[A-Za-z0-9_]*|dwmapi\.dll|shcore\.dll|kernelbase\.dll|api-ms-win-[A-Za-z0-9_-]*\.dll|bcrypt\.dll|ncrypt\.dll|dxva2\.dll|mfplat\.dll|mf\.dll|uiautomationcore\.dll|combase\.dll|wer\.dll|_?putenv_s'
           shopt -s nullglob globstar
           qt_files=("$qt_executable" "$qt_prefix"/bin/Qt5*.dll "$qt_prefix"/plugins/**/*.dll)
           if ((${#qt_files[@]} < 3)); then
-            echo "Qt runtime DLLs or platform plugins were not installed."
-            exit 1
+            fail_verification "Qt runtime DLLs or platform plugins were not installed under $qt_prefix"
           fi
           for file in "${qt_files[@]}"; do
-            i686-w64-mingw32-objdump -f "$file" | grep -q 'file format pei-i386' || {
-              echo "Not a 32-bit Windows PE file: $file"
-              exit 1
-            }
+            file_info="$(i686-w64-mingw32-objdump -f "$file")"
+            if ! grep -q 'file format pei-i386' <<< "$file_info"; then
+              printf '%s\n' "$file_info"
+              fail_verification "Qt package file is not a 32-bit Windows PE file: $file"
+            fi
             imports="$(i686-w64-mingw32-objdump -p "$file")"
-            if grep -Eiq "$banned_apis" <<< "$imports"; then
-              echo "A post-XP Windows API or DLL is imported by $file:"
-              grep -Ei "$banned_apis" <<< "$imports"
-              exit 1
+            banned_imports="$(grep -Ei "$banned_apis" <<< "$imports" || true)"
+            if [[ -n "$banned_imports" ]]; then
+              printf '%s\n' "$banned_imports"
+              while IFS= read -r line; do
+                printf '::error title=Post-XP import::%s: %s\n' "$file" "$line"
+              done <<< "$banned_imports"
+              fail_verification "A post-XP Windows API or DLL is imported by $file"
             fi
           done
 
@@ -263,6 +278,11 @@ jobs:
           dist=build/dist
           qt_source=build/qt-src
           qt_prefix="${PWD}/build/qt-target/usr/local/qt5.6"
+          fail_package() {
+            printf '::error title=Portable XP package verification::%s\n' "$1"
+            printf '%s\n' "$1" >&2
+            exit 1
+          }
           mkdir -p "$dist/licenses"
 
           # Keep the two official frontend roles distinct: Qt is mgba.exe;
@@ -272,8 +292,7 @@ jobs:
 
           qt_dlls=("$qt_prefix"/bin/Qt5*.dll)
           if ((${#qt_dlls[@]} == 0)); then
-            echo "The Qt runtime DLLs were not found under $qt_prefix/bin."
-            exit 1
+            fail_package "The Qt runtime DLLs were not found under $qt_prefix/bin"
           fi
           cp "${qt_dlls[@]}" "$dist/"
           cp -a "$qt_prefix/plugins" "$dist/plugins"
@@ -322,15 +341,19 @@ jobs:
           pe_files=("$dist"/*.exe "$dist"/*.dll "$dist"/**/*.dll)
           banned_apis='GetTickCount64|GetSystemTimePreciseAsFileTime|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|SubmitThreadpoolWork|GetThreadId|GetProcessIdOfThread|GetLogicalProcessorInformationEx|CompareStringEx|LCMapStringEx|GetUserDefaultLocaleName|RegGetValueW|CancelIoEx|GetQueuedCompletionStatusEx|SetDefaultDllDirectories|AddDllDirectory|Dwm[A-Za-z0-9_]*|dwmapi\.dll|shcore\.dll|kernelbase\.dll|api-ms-win-[A-Za-z0-9_-]*\.dll|bcrypt\.dll|ncrypt\.dll|dxva2\.dll|mfplat\.dll|mf\.dll|uiautomationcore\.dll|combase\.dll|wer\.dll|_?putenv_s'
           for file in "${pe_files[@]}"; do
-            i686-w64-mingw32-objdump -f "$file" | grep -q 'file format pei-i386' || {
-              echo "Not a 32-bit Windows PE file in the package: $file"
-              exit 1
-            }
+            file_info="$(i686-w64-mingw32-objdump -f "$file")"
+            if ! grep -q 'file format pei-i386' <<< "$file_info"; then
+              printf '%s\n' "$file_info"
+              fail_package "Not a 32-bit Windows PE file in the package: $file"
+            fi
             imports="$(i686-w64-mingw32-objdump -p "$file")"
-            if grep -Eiq "$banned_apis" <<< "$imports"; then
-              echo "A post-XP API or DLL is imported by packaged file $file:"
-              grep -Ei "$banned_apis" <<< "$imports"
-              exit 1
+            banned_imports="$(grep -Ei "$banned_apis" <<< "$imports" || true)"
+            if [[ -n "$banned_imports" ]]; then
+              printf '%s\n' "$banned_imports"
+              while IFS= read -r line; do
+                printf '::error title=Post-XP package import::%s: %s\n' "$file" "$line"
+              done <<< "$banned_imports"
+              fail_package "A post-XP API or DLL is imported by packaged file $file"
             fi
             while IFS= read -r imported; do
               [[ -z "$imported" ]] && continue
@@ -338,8 +361,7 @@ jobs:
                 continue
               fi
               if [[ "$xp_system_dlls" != *"|$imported|"* ]]; then
-                echo "Unbundled or non-XP dependency $imported imported by $file."
-                exit 1
+                fail_package "Unbundled or non-XP dependency $imported imported by $file"
               fi
             done < <(awk '/DLL Name:/ { print tolower($3) }' <<< "$imports")
           done
