@@ -41,7 +41,7 @@ jobs:
       - name: Configure static SDL2 for XP and Prescott
         run: |
           cmake -S build/sdl-src -B build/sdl-build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/windows-xp-i686.cmake \
+            -DCMAKE_TOOLCHAIN_FILE="${PWD}/cmake/toolchains/windows-xp-i686.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="${PWD}/build/sdl-install" \
             -DCMAKE_C_FLAGS="-D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DNTDDI_VERSION=0x05010000 -march=prescott -mtune=prescott -mfpmath=sse" \
@@ -67,7 +67,7 @@ jobs:
       - name: Configure mGBA XP build
         run: |
           cmake -S . -B build/xp32 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/windows-xp-i686.cmake \
+            -DCMAKE_TOOLCHAIN_FILE="${PWD}/cmake/toolchains/windows-xp-i686.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
             -DMGBA_WINDOWS_XP=ON \
             -DBUILD_QT=OFF \
