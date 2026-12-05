@@ -43,7 +43,8 @@ software, sem exigir uma GPU OpenGL.
   Pentium 4 Prescott, não um Northwood ou CPU sem SSE3.
 - SDL 2.0.22 é compilado estaticamente para XP. O core mGBA e os runtimes MinGW
   do frontend SDL também são ligados estaticamente. O frontend Qt usa as DLLs
-  listadas no pacote. Continuam a ser utilizadas DLLs do Windows.
+  Qt e os runtimes MinGW dinâmicos listados no pacote, partilhando o mesmo
+  runtime C++ das bibliotecas Qt. Continuam a ser utilizadas DLLs do Windows.
 - A rotina `DwmSetWindowAttribute`, introduzida muito depois de XP, fica fora
   da compilação XP e `dwmapi.dll` não é ligado.
 

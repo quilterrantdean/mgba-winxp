@@ -28,7 +28,8 @@ if(MGBA_WINDOWS_XP)
 	set(MGBA_WINDOWS_XP_FLAGS "-D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DNTDDI_VERSION=0x05010000 -march=prescott -mtune=prescott -mfpmath=sse")
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${MGBA_WINDOWS_XP_FLAGS}")
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${MGBA_WINDOWS_XP_FLAGS}")
-	set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static -static-libgcc -static-libstdc++")
+	# The Qt frontend must share the MinGW C++ runtime with the Qt DLLs. Keep
+	# static runtime linkage scoped to the standalone SDL executable.
 	add_compile_definitions(MGBA_WINDOWS_XP NOMINMAX)
 	option(MGBA_WINDOWS_XP_QT_SDL_INPUT "Enable SDL gamepad/sensor input in the Qt XP frontend" OFF)
 	if(MGBA_WINDOWS_XP_QT_SDL_INPUT)
@@ -37,7 +38,7 @@ if(MGBA_WINDOWS_XP)
 	else()
 		message(STATUS "XP Qt frontend uses Qt keyboard input; use the SDL frontend for gamepads")
 	endif()
-	message(STATUS "Windows XP profile: 32-bit x86, Pentium 4 Prescott/SSE3, static MinGW runtimes")
+	message(STATUS "Windows XP profile: 32-bit x86, Prescott/SSE3; dynamic Qt and static SDL MinGW runtimes")
 endif()
 
 if(NOT DEFINED LIBMGBA_ONLY)
