@@ -49,7 +49,8 @@ rm -rf "$qt_spec"
 cp -a "$qt_source/mkspecs/win32-g++" "$qt_spec"
 cat >> "$qt_spec/qmake.conf" <<'EOF'
 
-DEFINES += _WIN32_WINNT=0x0501 WINVER=0x0501 NTDDI_VERSION=0x05010000
+# Let the Windows SDK derive NTDDI_VERSION from _WIN32_WINNT consistently.
+DEFINES += _WIN32_WINNT=0x0501 WINVER=0x0501
 QMAKE_CFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
 QMAKE_CXXFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
 EOF
