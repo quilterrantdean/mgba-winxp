@@ -73,13 +73,18 @@ jobs:
             if [ "$command_status" -eq 0 ]; then
               return 0
             fi
-            echo "$title failed; last output follows:"
-            tail -n 35 "$log"
+            echo "$title failed; relevant output follows:"
+            local details
+            details=$(grep -Ei 'FAILED:|fatal error:|error:|undefined reference|collect2:|ninja: build stopped|No such file or directory|cannot find|out of memory|killed signal' "$log" | tail -n 8 || true)
+            if [ -z "$details" ]; then
+              details=$(tail -n 8 "$log")
+            fi
+            printf '%s\n' "$details"
             while IFS= read -r line; do
               line=${line//%/%25}
               line=${line//$'\r'/%0D}
               printf '::error title=%s detail::%s\n' "$title" "$line"
-            done < <(tail -n 35 "$log")
+            done <<< "$details"
             return "$command_status"
           }
           run_with_log SDL_build build/sdl-build.log cmake --build build/sdl-build --parallel 2
@@ -135,13 +140,17 @@ jobs:
           build_status=${PIPESTATUS[0]}
           set -e
           if [ "$build_status" -ne 0 ]; then
-            echo "mGBA build failed; last output follows:"
-            tail -n 35 build/mgba-build.log
+            echo "mGBA build failed; relevant output follows:"
+            details=$(grep -Ei 'FAILED:|fatal error:|error:|undefined reference|collect2:|ninja: build stopped|No such file or directory|cannot find|out of memory|killed signal' build/mgba-build.log | tail -n 8 || true)
+            if [ -z "$details" ]; then
+              details=$(tail -n 8 build/mgba-build.log)
+            fi
+            printf '%s\n' "$details"
             while IFS= read -r line; do
               line=${line//%/%25}
               line=${line//$'\r'/%0D}
               printf '::error title=mGBA build detail::%s\n' "$line"
-            done < <(tail -n 35 build/mgba-build.log)
+            done <<< "$details"
             exit "$build_status"
           fi
 
