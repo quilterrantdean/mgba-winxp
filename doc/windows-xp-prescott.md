@@ -1,47 +1,57 @@
 # Build Windows XP 32-bit / Pentium 4 Prescott
 
 O workflow [`.github/workflows/windows-xp-prescott.yml`](../.github/workflows/windows-xp-prescott.yml)
-compila uma versão portátil do mGBA para Windows XP de 32 bits. É executado em
-pushes, pull requests e também manualmente (`workflow_dispatch`); o artefacto
-fica disponível no separador **Actions** com o nome
-`mgba-windows-xp-i686-prescott`.
+compila um pacote portátil para Windows XP de 32 bits. Corre em pushes, pull
+requests e manualmente (`workflow_dispatch`); o artefacto fica disponível no
+separador **Actions** como `mgba-windows-xp-i686-prescott`.
 
-## Alvo e otimizações
+## Frontends incluídos
 
-- MinGW-w64/GCC `i686`, executável PE de 32 bits.
-- API do Windows limitada a XP (`WINVER` e `_WIN32_WINNT` em `0x0501`). O
-  código já não eleva silenciosamente o alvo mínimo para Windows 7.
-- `-march=prescott -mtune=prescott -mfpmath=sse`, Release e LTO. O binário
-  requer SSE3; Pentium 4 Prescott com HT é o alvo, não Pentium 4 Northwood ou
-  CPUs sem SSE3.
-- SDL 2.0.22 é compilado estaticamente com o alvo XP. O mGBA tenta usar o
-  renderer acelerado Direct3D e recorre ao renderer por software quando não
-  existe um renderer acelerado disponível.
-- O core também é ligado estaticamente, assim como os runtimes MinGW. Continuam
-  a ser usadas DLLs do próprio Windows.
+- `mgba.exe` — frontend Qt 5.6.3, com menus, definições e diálogos.
+- `mgba-sdl.exe` — frontend SDL2 independente.
 
-O artefacto inclui `mgba.exe` e os avisos de licença SDL2, zlib, libpng, inih,
-SQLite, LZMA e mGBA. ZIP, PNG/savestates, SQLite e LZMA usam as cópias incluídas no repositório;
-Qt, OpenGL, FFmpeg, Lua, Discord RPC e debugger ficam desativados para reduzir
-as dependências deste alvo legado.
+O pacote inclui as DLLs Qt 5.6.3, o plugin Windows em `plugins/platforms`, os
+plugins Qt distribuídos pela build, `qt.conf` e as DLLs MinGW necessárias. Os
+binários partilham o mesmo core mGBA e SDL2; os papéis dos executáveis não são
+intercambiáveis. O Qt é ligado dinamicamente para que as bibliotecas LGPL e os
+plugins possam ser substituídos, e os avisos de licença e a referência ao código
+fonte estão em `licenses/` e no `README.txt` do pacote.
 
-## Alterações de compatibilidade
+Qt 5.6.3 foi escolhido por ser a última linha Qt 5 compatível com Windows XP.
+É uma versão antiga e já sem manutenção. OpenGL e o backend OpenSSL do Qt estão
+desativados para este alvo legado; ambos os frontends usam SDL para áudio. Como
+o backend OpenSSL está ausente, a atualização Qt que usa HTTPS não funciona
+neste pacote. FFmpeg, Lua scripting, Discord RPC e debugger também ficam
+omitidos. O SDL tenta primeiro o renderer Direct3D e recorre ao renderer por
+software, sem exigir uma GPU OpenGL.
 
-O alvo antigo do cabeçalho comum forçava `_WIN32_WINNT` para Windows 7. O perfil
-XP agora pode selecionar XP explicitamente. O caminho da pasta de configuração
-usa `SHGetFolderPathW`, disponível no XP, e a camada de threading tem
-implementações para XP: condition variables com eventos individuais e
-inicialização única baseada em `InterlockedCompareExchange`/`Sleep`, sem importar
-as APIs Vista `SleepConditionVariableCS` e `InitOnceExecuteOnce`.
+## Alvo e compatibilidade
+
+- MinGW-w64/GCC `i686`; executáveis PE de 32 bits.
+- API Windows limitada a XP (`WINVER`, `_WIN32_WINNT` e `NTDDI_VERSION` em
+  `0x0501` / `0x05010000`).
+- `-march=prescott -mtune=prescott -mfpmath=sse`; requer SSE3. O alvo é um
+  Pentium 4 Prescott, não um Northwood ou CPU sem SSE3.
+- SDL 2.0.22 é compilado estaticamente para XP. O core mGBA e os runtimes MinGW
+  do frontend SDL também são ligados estaticamente. O frontend Qt usa as DLLs
+  listadas no pacote. Continuam a ser utilizadas DLLs do Windows.
+- A rotina `DwmSetWindowAttribute`, introduzida muito depois de XP, fica fora
+  da compilação XP e `dwmapi.dll` não é ligado.
+
+O workflow compila Qt 5.6.3 a partir do tag upstream `v5.6.3` usando
+[`scripts/build-qt5-windows-xp.sh`](../scripts/build-qt5-windows-xp.sh), com um
+mkspec que fixa a API XP e as instruções Prescott. O cache de Actions guarda a
+instalação cruzada para evitar recompilar Qt em cada execução.
 
 ## Verificação e limitações
 
-O workflow confirma que o executável é `pei-i386`, que não depende das DLLs
-SDL/MinGW e que a tabela de imports não contém um conjunto de APIs introduzidas
-depois do XP. O runner de CI não arranca Windows XP; por isso, esta verificação
-não substitui um teste na máquina real. Windows XP SP3 é recomendado e o teste
-final deve ser feito num Pentium 4 Prescott com SSE3.
+A CI confirma o formato `pei-i386` do executável SDL, do Qt e dos DLLs/plugins
+Qt; verifica que as dependências DLL não pertencentes ao Windows estão no
+pacote; e rejeita imports conhecidos posteriores ao XP, incluindo APIs de Vista
+em diante e `dwmapi.dll`. A verificação é estática: o runner não arranca
+Windows XP e não substitui um teste na máquina real. Windows XP SP3 é
+recomendado; o teste final deve ser feito num Prescott com SSE3.
 
-O workflow publica um executável portátil, não um instalador. O instalador
-Inno Setup existente continua a exigir Windows 7 (`MinVersion=6.1`) e não faz
-parte deste artefacto.
+O workflow publica um pacote portátil, não um instalador. O instalador Inno
+Setup existente continua a exigir Windows 7 (`MinVersion=6.1`) e não faz parte
+deste artefacto.

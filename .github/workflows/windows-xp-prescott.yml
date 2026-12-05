@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            cmake ninja-build \
+            cmake ninja-build make bison flex gperf perl python-is-python3 \
             gcc-mingw-w64-i686 g++-mingw-w64-i686 \
             binutils-mingw-w64-i686
 
@@ -31,6 +31,44 @@ jobs:
           ref: release-2.0.22
           path: build/sdl-src
           fetch-depth: 1
+
+      - name: Check out Qt 5.6.3 source
+        uses: actions/checkout@v4
+        with:
+          repository: qt/qtbase
+          ref: v5.6.3
+          path: build/qt-src
+          fetch-depth: 1
+
+      - name: Restore XP-compatible Qt cross-build
+        id: qt-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/qt-host
+            build/qt-target
+          key: qt-5.6.3-win32-mingw-prescott-${{ runner.os }}-${{ hashFiles('scripts/build-qt5-windows-xp.sh') }}
+
+      - name: Build Qt 5.6.3 for Windows XP
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        env:
+          QT_BUILD_JOBS: 2
+        run: |
+          bash scripts/build-qt5-windows-xp.sh \
+            build/qt-src build/qt-build build/qt-host \
+            build/qt-target/usr/local/qt5.6
+
+      - name: Cache XP-compatible Qt cross-build
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/qt-host
+            build/qt-target
+          key: qt-5.6.3-win32-mingw-prescott-${{ runner.os }}-${{ hashFiles('scripts/build-qt5-windows-xp.sh') }}
+
+      - name: Expose host Qt libraries for Qt build tools
+        run: echo "LD_LIBRARY_PATH=${PWD}/build/qt-host/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
 
       - name: Verify the cross compiler
         run: |
@@ -95,10 +133,14 @@ jobs:
       - name: Configure mGBA XP build
         run: |
           cmake -S . -B build/xp32 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="${PWD}/cmake/toolchains/windows-xp-i686.cmake" \
+            -DCMAKE_TOOLCHAIN_FILE="${PWD}/cmake/toolchains/windows-xp-i686-qt.cmake" \
+            -DCMAKE_PREFIX_PATH="${PWD}/build/qt-target/usr/local/qt5.6" \
+            -DQt5_DIR="${PWD}/build/qt-target/usr/local/qt5.6/lib/cmake/Qt5" \
+            -DMGBA_WINDOWS_XP_QT_SYSROOT="${PWD}/build/qt-target" \
             -DCMAKE_BUILD_TYPE=Release \
             -DMGBA_WINDOWS_XP=ON \
-            -DBUILD_QT=OFF \
+            -DBUILD_QT=ON \
+            -DFORCE_QT_VERSION=5 \
             -DBUILD_SDL=ON \
             -DSDL_VERSION=2 \
             -DSDL2_INCLUDE_DIRS="${PWD}/build/sdl-install/include/SDL2" \
@@ -159,50 +201,157 @@ jobs:
       - name: Verify 32-bit PE and XP-compatible imports
         shell: bash
         run: |
-          executable=build/xp32/mgba-sdl.exe
-          imports="$(i686-w64-mingw32-objdump -p "$executable")"
-          i686-w64-mingw32-objdump -f "$executable" | grep -q 'file format pei-i386'
+          set -euo pipefail
+          qt_prefix="${PWD}/build/qt-target/usr/local/qt5.6"
+          sdl_executable=build/xp32/mgba-sdl.exe
+          qt_executable=build/xp32/mgba-qt.exe
+          test -f "$sdl_executable"
+          test -f "$qt_executable"
 
-          if printf '%s\n' "$imports" | grep -Eiq 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)'; then
-            echo "The build still depends on a non-system runtime DLL."
-            printf '%s\n' "$imports" | grep -Ei 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)'
+          sdl_imports="$(i686-w64-mingw32-objdump -p "$sdl_executable")"
+          i686-w64-mingw32-objdump -f "$sdl_executable" | grep -q 'file format pei-i386'
+          if grep -Eiq 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)' <<< "$sdl_imports"; then
+            echo "The SDL build still depends on an unexpected runtime DLL."
+            grep -Ei 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)' <<< "$sdl_imports"
             exit 1
           fi
 
-          if printf '%s\n' "$imports" | grep -Eiq 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|_?putenv_s'; then
-            echo "An API or CRT import unavailable on Windows XP appears in the executable import table."
-            printf '%s\n' "$imports" | grep -Ei 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|_?putenv_s'
+          banned_apis='GetTickCount64|GetSystemTimePreciseAsFileTime|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|SubmitThreadpoolWork|GetThreadId|GetProcessIdOfThread|GetLogicalProcessorInformationEx|CompareStringEx|LCMapStringEx|GetUserDefaultLocaleName|RegGetValueW|CancelIoEx|GetQueuedCompletionStatusEx|SetDefaultDllDirectories|AddDllDirectory|Dwm[A-Za-z0-9_]*|dwmapi\.dll|shcore\.dll|kernelbase\.dll|api-ms-win-[A-Za-z0-9_-]*\.dll|bcrypt\.dll|ncrypt\.dll|dxva2\.dll|mfplat\.dll|mf\.dll|uiautomationcore\.dll|combase\.dll|wer\.dll|_?putenv_s'
+          shopt -s nullglob globstar
+          qt_files=("$qt_executable" "$qt_prefix"/bin/Qt5*.dll "$qt_prefix"/plugins/**/*.dll)
+          if ((${#qt_files[@]} < 3)); then
+            echo "Qt runtime DLLs or platform plugins were not installed."
             exit 1
           fi
+          for file in "${qt_files[@]}"; do
+            i686-w64-mingw32-objdump -f "$file" | grep -q 'file format pei-i386' || {
+              echo "Not a 32-bit Windows PE file: $file"
+              exit 1
+            }
+            imports="$(i686-w64-mingw32-objdump -p "$file")"
+            if grep -Eiq "$banned_apis" <<< "$imports"; then
+              echo "A post-XP Windows API or DLL is imported by $file:"
+              grep -Ei "$banned_apis" <<< "$imports"
+              exit 1
+            fi
+          done
 
       - name: Stage portable build and licenses
+        shell: bash
         run: |
-          mkdir -p build/dist/licenses
-          cp build/xp32/mgba-sdl.exe build/dist/mgba.exe
-          cp LICENSE build/dist/licenses/mGBA-MPL-2.0.txt
-          cp build/sdl-src/LICENSE.txt build/dist/licenses/SDL2-2.0.22.txt
-          cp src/third-party/zlib/LICENSE build/dist/licenses/zlib.txt
-          cp src/third-party/libpng/LICENSE build/dist/licenses/libpng.txt
-          cp res/licenses/inih.txt build/dist/licenses/inih.txt
-          cp res/licenses/sqlite3.txt build/dist/licenses/sqlite3.txt
-          cp res/licenses/lzma.txt build/dist/licenses/lzma.txt
-          cat > build/dist/README.txt <<'EOF'
+          set -euo pipefail
+          shopt -s nullglob globstar
+          dist=build/dist
+          qt_source=build/qt-src
+          qt_prefix="${PWD}/build/qt-target/usr/local/qt5.6"
+          mkdir -p "$dist/licenses"
+
+          # Keep the two official frontend roles distinct: Qt is mgba.exe;
+          # SDL remains independently available as mgba-sdl.exe.
+          cp build/xp32/mgba-qt.exe "$dist/mgba.exe"
+          cp build/xp32/mgba-sdl.exe "$dist/mgba-sdl.exe"
+
+          qt_dlls=("$qt_prefix"/bin/Qt5*.dll)
+          if ((${#qt_dlls[@]} == 0)); then
+            echo "The Qt runtime DLLs were not found under $qt_prefix/bin."
+            exit 1
+          fi
+          cp "${qt_dlls[@]}" "$dist/"
+          cp -a "$qt_prefix/plugins" "$dist/plugins"
+          cat > "$dist/qt.conf" <<'EOF'
+          [Paths]
+          Prefix=.
+          Plugins=plugins
+          EOF
+
+          # Qt is dynamically linked so its LGPL libraries and QPA plugins can
+          # be replaced. Include the matching MinGW runtime DLLs when present.
+          for runtime in libgcc_s_dw2-1.dll libgcc_s_sjlj-1.dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
+            runtime_path="$(i686-w64-mingw32-g++ -print-file-name="$runtime")"
+            if [[ ! -f "$runtime_path" ]]; then
+              runtime_path="$(find /usr/i686-w64-mingw32 /usr/lib/gcc/i686-w64-mingw32 -type f -name "$runtime" -print -quit 2>/dev/null || true)"
+            fi
+            if [[ -n "$runtime_path" && -f "$runtime_path" ]]; then
+              cp -f "$runtime_path" "$dist/"
+            fi
+          done
+
+          cp LICENSE "$dist/licenses/mGBA-MPL-2.0.txt"
+          cp build/sdl-src/LICENSE.txt "$dist/licenses/SDL2-2.0.22.txt"
+          cp src/third-party/zlib/LICENSE "$dist/licenses/zlib.txt"
+          cp src/third-party/libpng/LICENSE "$dist/licenses/libpng.txt"
+          cp res/licenses/inih.txt "$dist/licenses/inih.txt"
+          cp res/licenses/sqlite3.txt "$dist/licenses/sqlite3.txt"
+          cp res/licenses/lzma.txt "$dist/licenses/lzma.txt"
+          cp "$qt_source/LICENSE.LGPLv3" "$dist/licenses/Qt-LGPLv3.txt"
+          cp "$qt_source/LICENSE.LGPLv21" "$dist/licenses/Qt-LGPLv2.1.txt"
+          cp "$qt_source/LICENSE.GPLv3" "$dist/licenses/Qt-GPLv3.txt"
+          cp "$qt_source/src/3rdparty/libpng/LICENSE" "$dist/licenses/Qt-libpng.txt"
+          cp "$qt_source/src/3rdparty/pcre/COPYING" "$dist/licenses/Qt-PCRE.txt"
+          cp "$qt_source/src/3rdparty/harfbuzz-ng/COPYING" "$dist/licenses/Qt-HarfBuzz.txt"
+          cp "$qt_source/src/3rdparty/zlib/README" "$dist/licenses/Qt-zlib.txt"
+          cp "$qt_source/src/3rdparty/libjpeg/README" "$dist/licenses/Qt-libjpeg.txt"
+          for runtime_license in /usr/share/doc/gcc-*/COPYING.RUNTIME; do
+            if [[ -f "$runtime_license" ]]; then
+              cp "$runtime_license" "$dist/licenses/MinGW-COPYING.RUNTIME"
+              break
+            fi
+          done
+
+          xp_system_dlls='|advapi32.dll|avicap32.dll|avifil32.dll|comctl32.dll|comdlg32.dll|crypt32.dll|cryptdlg.dll|d3d8.dll|d3d9.dll|ddraw.dll|dnsapi.dll|gdi32.dll|gdiplus.dll|imm32.dll|iphlpapi.dll|kernel32.dll|mpr.dll|msimg32.dll|mswsock.dll|msvcrt.dll|netapi32.dll|ntdll.dll|ole32.dll|oleacc.dll|oleaut32.dll|opengl32.dll|powrprof.dll|psapi.dll|rpcrt4.dll|secur32.dll|setupapi.dll|shell32.dll|shfolder.dll|shlwapi.dll|user32.dll|userenv.dll|uxtheme.dll|version.dll|vfw32.dll|winhttp.dll|wininet.dll|winmm.dll|winspool.drv|wintrust.dll|ws2_32.dll|wtsapi32.dll|wldap32.dll|'
+          shopt -s globstar nullglob
+          pe_files=("$dist"/*.exe "$dist"/*.dll "$dist"/**/*.dll)
+          banned_apis='GetTickCount64|GetSystemTimePreciseAsFileTime|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|SubmitThreadpoolWork|GetThreadId|GetProcessIdOfThread|GetLogicalProcessorInformationEx|CompareStringEx|LCMapStringEx|GetUserDefaultLocaleName|RegGetValueW|CancelIoEx|GetQueuedCompletionStatusEx|SetDefaultDllDirectories|AddDllDirectory|Dwm[A-Za-z0-9_]*|dwmapi\.dll|shcore\.dll|kernelbase\.dll|api-ms-win-[A-Za-z0-9_-]*\.dll|bcrypt\.dll|ncrypt\.dll|dxva2\.dll|mfplat\.dll|mf\.dll|uiautomationcore\.dll|combase\.dll|wer\.dll|_?putenv_s'
+          for file in "${pe_files[@]}"; do
+            i686-w64-mingw32-objdump -f "$file" | grep -q 'file format pei-i386' || {
+              echo "Not a 32-bit Windows PE file in the package: $file"
+              exit 1
+            }
+            imports="$(i686-w64-mingw32-objdump -p "$file")"
+            if grep -Eiq "$banned_apis" <<< "$imports"; then
+              echo "A post-XP API or DLL is imported by packaged file $file:"
+              grep -Ei "$banned_apis" <<< "$imports"
+              exit 1
+            fi
+            while IFS= read -r imported; do
+              [[ -z "$imported" ]] && continue
+              if find "$dist" -type f -iname "$imported" -print -quit | grep -q .; then
+                continue
+              fi
+              if [[ "$xp_system_dlls" != *"|$imported|"* ]]; then
+                echo "Unbundled or non-XP dependency $imported imported by $file."
+                exit 1
+              fi
+            done < <(awk '/DLL Name:/ { print tolower($3) }' <<< "$imports")
+          done
+
+          cat > "$dist/README.txt" <<'EOF'
           mGBA — Windows XP 32-bit / Pentium 4 Prescott
 
-          Executable: mgba.exe (SDL2 frontend)
-          Target: 32-bit x86, Windows XP API level, Pentium 4 Prescott/SSE3.
-          Windows XP SP3 is recommended. The executable is statically linked
-          with SDL2 and the MinGW runtime; Windows system DLLs are still used.
+          mgba.exe       Qt 5.6.3 interface (menus, settings and dialogs)
+          mgba-sdl.exe   SDL2 interface
+
+          Target: 32-bit x86, Windows XP SP3 API level, Pentium 4 Prescott/SSE3.
+          The core, SDL2 and SDL frontend's MinGW runtime are statically linked.
+          The Qt frontend uses the included Qt 5.6.3 DLLs, platform plugins and
+          MinGW runtime DLLs. Keep qt.conf and the plugins directory beside the
+          executables; Qt's LGPL libraries can be replaced independently.
+
+          Qt 5.6.3 is the last Qt 5 release supporting Windows XP. This legacy
+          build disables Qt's OpenGL and OpenSSL backends; SDL audio is used by
+          both frontends. The Qt updater therefore cannot use HTTPS in this
+          package. Qt source and the reproducible XP build recipe are at
+          https://github.com/qt/qtbase/tree/v5.6.3 and scripts/build-qt5-windows-xp.sh.
+          See licenses/ for the bundled mGBA, SDL, Qt, third-party and runtime
+          notices.
 
           SDL first tries an accelerated Direct3D renderer and falls back to
-          SDL's software renderer, so an OpenGL-capable GPU is not required.
-          Qt, OpenGL, FFmpeg, Lua scripting, Discord RPC, and debugger support
-          are intentionally omitted from this legacy-compatible build.
+          software rendering, so an OpenGL-capable GPU is not required. FFmpeg,
+          Lua scripting, Discord RPC and debugger support are omitted.
 
-          The CI verifies the PE architecture and checks direct imports against
-          a list of post-XP APIs. It does not boot the executable on an actual
-          Windows XP installation; please test on the target hardware.
-          See the licenses directory for bundled third-party notices.
+          CI checks PE architecture, verifies that non-system DLL dependencies
+          are included and rejects a list of post-XP APIs. It does not boot the
+          executables on Windows XP; please test on a real XP SP3 Prescott PC.
           EOF
 
       - name: Upload portable XP build

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+qt_source=${1:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
+qt_build=${2:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
+qt_host_prefix=${3:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
+qt_prefix=${4:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
+
+qt_source=$(realpath "$qt_source")
+qt_build=$(realpath -m "$qt_build")
+qt_host_prefix=$(realpath -m "$qt_host_prefix")
+qt_prefix=$(realpath -m "$qt_prefix")
+
+if [[ ! -x "$qt_source/configure" ]]; then
+	echo "Qt source tree not found at $qt_source" >&2
+	exit 1
+fi
+
+# Qt 5.6 is the last Qt 5 line supported on Windows XP. Keep its MinGW target
+# API and generated instructions at the same XP / Prescott baseline as mGBA.
+qt_spec="$qt_source/mkspecs/win32-g++-xp"
+rm -rf "$qt_spec"
+cp -a "$qt_source/mkspecs/win32-g++" "$qt_spec"
+cat >> "$qt_spec/qmake.conf" <<'EOF'
+
+DEFINES += _WIN32_WINNT=0x0501 WINVER=0x0501 NTDDI_VERSION=0x05010000
+QMAKE_CFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
+QMAKE_CXXFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
+EOF
+
+rm -rf "$qt_build" "$qt_host_prefix" "$qt_prefix"
+mkdir -p "$qt_build" "$qt_host_prefix" "$qt_prefix"
+cd "$qt_build"
+
+"$qt_source/configure" \
+	-opensource \
+	-confirm-license \
+	-release \
+	-shared \
+	-platform linux-g++ \
+	-xplatform win32-g++-xp \
+	-device-option CROSS_COMPILE=i686-w64-mingw32- \
+	-prefix "$qt_prefix" \
+	-hostprefix "$qt_host_prefix" \
+	-qt-zlib \
+	-qt-libpng \
+	-qt-libjpeg \
+	-qt-pcre \
+	-qt-harfbuzz \
+	-no-icu \
+	-no-opengl \
+	-no-openssl \
+	-no-dbus \
+	-nomake examples \
+	-nomake tests \
+	-no-warnings-are-errors
+
+make -j"${QT_BUILD_JOBS:-2}"
+make install
+
+for required in \
+	"$qt_host_prefix/bin/moc" \
+	"$qt_host_prefix/bin/rcc" \
+	"$qt_prefix/lib/cmake/Qt5/Qt5Config.cmake" \
+	"$qt_prefix/bin/Qt5Core.dll" \
+	"$qt_prefix/bin/Qt5Gui.dll" \
+	"$qt_prefix/bin/Qt5Widgets.dll" \
+	"$qt_prefix/bin/Qt5Network.dll" \
+	"$qt_prefix/plugins/platforms/qwindows.dll"; do
+	if [[ ! -f "$required" ]]; then
+		echo "Qt 5.6.3 build is missing required output: $required" >&2
+		exit 1
+	fi
+done
+
+printf 'Qt 5.6.3 cross-build is installed at %s\n' "$qt_prefix"

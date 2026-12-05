@@ -29,6 +29,7 @@ if(MGBA_WINDOWS_XP)
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${MGBA_WINDOWS_XP_FLAGS}")
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${MGBA_WINDOWS_XP_FLAGS}")
 	set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static -static-libgcc -static-libstdc++")
+	add_compile_definitions(MGBA_WINDOWS_XP)
 	message(STATUS "Windows XP profile: 32-bit x86, Pentium 4 Prescott/SSE3, static MinGW runtimes")
 endif()
 

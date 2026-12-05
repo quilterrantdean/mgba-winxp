@@ -14,7 +14,7 @@
 #include <QScreen>
 #include <QWindow>
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(MGBA_WINDOWS_XP)
 #include <dwmapi.h>
 #endif
 
@@ -789,7 +789,7 @@ void Window::showEvent(QShowEvent* event) {
 		return;
 	}
 	m_wasOpened = true;
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(MGBA_WINDOWS_XP)
 	HWND hwnd = reinterpret_cast<HWND>(winId());
 	DWM_WINDOW_CORNER_PREFERENCE cornerPref = DWMWCP_DONOTROUND;
 	DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(cornerPref));
