@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-qt_source=${1:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
-qt_build=${2:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
-qt_host_prefix=${3:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
-qt_prefix=${4:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX}
+qt_source=${1:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX WINPTHREADS_PREFIX}
+qt_build=${2:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX WINPTHREADS_PREFIX}
+qt_host_prefix=${3:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX WINPTHREADS_PREFIX}
+qt_prefix=${4:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX WINPTHREADS_PREFIX}
+qt_winpthread_prefix=${5:?usage: build-qt5-windows-xp.sh SOURCE BUILD HOST_PREFIX TARGET_PREFIX WINPTHREADS_PREFIX}
 
 qt_source=$(realpath "$qt_source")
 qt_build=$(realpath -m "$qt_build")
 qt_host_prefix=$(realpath -m "$qt_host_prefix")
 qt_prefix=$(realpath -m "$qt_prefix")
+qt_winpthread_prefix=$(realpath "$qt_winpthread_prefix")
+
+if [[ ! -f "$qt_winpthread_prefix/lib/libwinpthread.a" ]]; then
+	echo "XP-compatible libwinpthread.a was not found under $qt_winpthread_prefix/lib." >&2
+	exit 1
+fi
 
 if [[ ! -x "$qt_source/configure" ]]; then
 	echo "Qt source tree not found at $qt_source" >&2
@@ -73,6 +80,7 @@ QMAKE_LINK_C = i686-w64-mingw32-gcc-posix
 QMAKE_CFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
 QMAKE_CXXFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
 EOF
+printf 'QMAKE_LFLAGS += -L%s/lib\n' "$qt_winpthread_prefix" >> "$qt_spec/qmake.conf"
 
 rm -rf "$qt_build" "$qt_host_prefix" "$qt_prefix"
 mkdir -p "$qt_build" "$qt_host_prefix" "$qt_prefix"

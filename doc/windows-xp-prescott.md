@@ -42,8 +42,10 @@ software, sem exigir uma GPU OpenGL.
 
 O workflow compila Qt 5.6.3 a partir do tag upstream `v5.6.3` usando
 [`scripts/build-qt5-windows-xp.sh`](../scripts/build-qt5-windows-xp.sh), com um
-mkspec que fixa a API XP e as instruções Prescott. O cache de Actions guarda a
-instalação cruzada para evitar recompilar Qt em cada execução.
+mkspec que fixa a API XP, o runtime POSIX de Winpthreads e as instruções
+Prescott. O Winpthreads é recompilado do tag `v10.0.0` com a API XP para evitar
+o import de `GetTickCount64` do runtime pré-compilado. O cache de Actions guarda
+a instalação cruzada para evitar recompilar Qt em cada execução.
 
 ## Verificação e limitações
 

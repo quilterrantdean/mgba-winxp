@@ -40,6 +40,39 @@ jobs:
           path: build/qt-src
           fetch-depth: 1
 
+      - name: Check out MinGW-w64 POSIX thread source
+        uses: actions/checkout@v4
+        with:
+          repository: mingw-w64/mingw-w64
+          ref: v10.0.0
+          path: build/mingw-w64-src
+          fetch-depth: 1
+          sparse-checkout: |
+            mingw-w64-libraries/winpthreads
+
+      - name: Build XP-compatible MinGW-w64 POSIX runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          winpthread_source="${PWD}/build/mingw-w64-src/mingw-w64-libraries/winpthreads"
+          winpthread_build="${PWD}/build/winpthreads-build"
+          winpthread_prefix="${PWD}/build/winpthreads-install"
+          mkdir -p "$winpthread_build"
+          cd "$winpthread_build"
+          CC=i686-w64-mingw32-gcc-posix \
+          CPPFLAGS="-D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DNTDDI_VERSION=0x05010000" \
+          CFLAGS="-O2 -D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DNTDDI_VERSION=0x05010000" \
+            "$winpthread_source/configure" --host=i686-w64-mingw32 --prefix="$winpthread_prefix"
+          make -j2 libwinpthread.la
+          make install
+          test -f "$winpthread_prefix/lib/libwinpthread.a"
+          winpthread_dll="$(find "$winpthread_prefix" -type f -iname 'libwinpthread-1.dll' -print -quit)"
+          if [[ -z "$winpthread_dll" ]]; then
+            echo "The XP-compatible Winpthreads DLL was not installed under $winpthread_prefix."
+            exit 1
+          fi
+          printf 'XP-compatible Winpthreads installed: %s\n' "$winpthread_dll"
+
       - name: Restore XP-compatible Qt cross-build
         id: qt-cache
         uses: actions/cache/restore@v4
@@ -56,7 +89,7 @@ jobs:
         run: |
           bash scripts/build-qt5-windows-xp.sh \
             build/qt-src build/qt-build build/qt-host \
-            build/qt-target/usr/local/qt5.6
+            build/qt-target/usr/local/qt5.6 build/winpthreads-install
 
       - name: Cache XP-compatible Qt cross-build
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -137,6 +170,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export LIBRARY_PATH="${PWD}/build/winpthreads-install/lib:${LIBRARY_PATH:-}"
           set +e
           cmake -S . -B build/xp32 -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="${PWD}/cmake/toolchains/windows-xp-i686-qt.cmake" \
@@ -144,6 +178,7 @@ jobs:
             -DQt5_DIR="${PWD}/build/qt-target/usr/local/qt5.6/lib/cmake/Qt5" \
             -DMGBA_WINDOWS_XP_QT_SYSROOT="${PWD}/build/qt-target" \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXE_LINKER_FLAGS="-L${PWD}/build/winpthreads-install/lib" \
             -DMGBA_WINDOWS_XP=ON \
             -DBUILD_QT=ON \
             -DFORCE_QT_VERSION=5 \
@@ -201,6 +236,7 @@ jobs:
       - name: Build mGBA
         shell: bash
         run: |
+          export LIBRARY_PATH="${PWD}/build/winpthreads-install/lib:${LIBRARY_PATH:-}"
           set +e
           cmake --build build/xp32 --parallel 2 2>&1 | tee build/mgba-build.log
           build_status=${PIPESTATUS[0]}
@@ -308,9 +344,16 @@ jobs:
           # Qt is dynamically linked so its LGPL libraries and QPA plugins can
           # be replaced. Include the matching MinGW runtime DLLs when present.
           for runtime in libgcc_s_dw2-1.dll libgcc_s_sjlj-1.dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-            runtime_path="$(i686-w64-mingw32-g++-posix -print-file-name="$runtime")"
-            if [[ ! -f "$runtime_path" ]]; then
-              runtime_path="$(find /usr/i686-w64-mingw32 /usr/lib/gcc/i686-w64-mingw32 -type f -path '*posix*' -name "$runtime" -print -quit 2>/dev/null || true)"
+            if [[ "$runtime" == libwinpthread-1.dll ]]; then
+              runtime_path="$(find build/winpthreads-install -type f -iname "$runtime" -print -quit)"
+              if [[ -z "$runtime_path" ]]; then
+                fail_package "XP-compatible $runtime was not found in the Winpthreads install"
+              fi
+            else
+              runtime_path="$(i686-w64-mingw32-g++-posix -print-file-name="$runtime")"
+              if [[ ! -f "$runtime_path" ]]; then
+                runtime_path="$(find /usr/i686-w64-mingw32 /usr/lib/gcc/i686-w64-mingw32 -type f -path '*posix*' -name "$runtime" -print -quit 2>/dev/null || true)"
+              fi
             fi
             if [[ -n "$runtime_path" && -f "$runtime_path" ]]; then
               cp -f "$runtime_path" "$dist/"
@@ -319,6 +362,7 @@ jobs:
 
           cp LICENSE "$dist/licenses/mGBA-MPL-2.0.txt"
           cp build/sdl-src/LICENSE.txt "$dist/licenses/SDL2-2.0.22.txt"
+          cp build/mingw-w64-src/mingw-w64-libraries/winpthreads/COPYING "$dist/licenses/MinGW-winpthreads-COPYING.txt"
           cp src/third-party/zlib/LICENSE "$dist/licenses/zlib.txt"
           cp src/third-party/libpng/LICENSE "$dist/licenses/libpng.txt"
           cp res/licenses/inih.txt "$dist/licenses/inih.txt"
