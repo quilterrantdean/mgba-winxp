@@ -16,6 +16,32 @@ if [[ ! -x "$qt_source/configure" ]]; then
 	exit 1
 fi
 
+run_logged() {
+	local title="$1"
+	local log="$2"
+	shift 2
+	set +e
+	"$@" 2>&1 | tee "$log"
+	local status=${PIPESTATUS[0]}
+	set -e
+	if [[ "$status" -eq 0 ]]; then
+		return 0
+	fi
+	echo "$title failed; relevant output follows:" >&2
+	local details
+	details=$(grep -Ei 'fatal error:|error:|undefined reference|collect2:|configuration error|could not find|cannot find|not found|unsupported|unknown option|no such file|failed' "$log" | tail -n 20 || true)
+	if [[ -z "$details" ]]; then
+		details=$(tail -n 20 "$log")
+	fi
+	printf '%s\n' "$details" >&2
+	while IFS= read -r line; do
+		line=${line//%/%25}
+		line=${line//$'\r'/%0D}
+		printf '::error title=%s detail::%s\n' "$title" "$line"
+	done <<< "$details"
+	return "$status"
+}
+
 # Qt 5.6 is the last Qt 5 line supported on Windows XP. Keep its MinGW target
 # API and generated instructions at the same XP / Prescott baseline as mGBA.
 qt_spec="$qt_source/mkspecs/win32-g++-xp"
@@ -32,7 +58,8 @@ rm -rf "$qt_build" "$qt_host_prefix" "$qt_prefix"
 mkdir -p "$qt_build" "$qt_host_prefix" "$qt_prefix"
 cd "$qt_build"
 
-"$qt_source/configure" \
+run_logged "Qt configure" "$qt_build/configure.log" \
+	"$qt_source/configure" \
 	-opensource \
 	-confirm-license \
 	-release \
@@ -55,8 +82,8 @@ cd "$qt_build"
 	-nomake tests \
 	-no-warnings-are-errors
 
-make -j"${QT_BUILD_JOBS:-2}"
-make install
+run_logged "Qt build" "$qt_build/build.log" make -j"${QT_BUILD_JOBS:-2}"
+run_logged "Qt install" "$qt_build/install.log" make install
 
 for required in \
 	"$qt_host_prefix/bin/moc" \
