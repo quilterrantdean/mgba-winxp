@@ -28,7 +28,21 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	SDL_SetRenderVSync(renderer->sdlRenderer, 1);
 #else
 	renderer->window = SDL_CreateWindow(projectName, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, renderer->viewportWidth, renderer->viewportHeight, SDL_WINDOW_FULLSCREEN_DESKTOP * renderer->player.fullscreen);
+	if (!renderer->window) {
+		return false;
+	}
 	renderer->sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+	if (!renderer->sdlRenderer) {
+		// Some XP-era drivers accelerate rendering but lack vsync support.
+		renderer->sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_ACCELERATED);
+	}
+	if (!renderer->sdlRenderer) {
+		// Keep the frontend usable even without an accelerated renderer.
+		renderer->sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_SOFTWARE);
+	}
+	if (!renderer->sdlRenderer) {
+		return false;
+	}
 #endif
 	SDL_GetWindowSize(renderer->window, &renderer->viewportWidth, &renderer->viewportHeight);
 	renderer->player.window = renderer->window;
@@ -42,8 +56,19 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	renderer->sdlTex = SDL_CreateTexture(renderer->sdlRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, width, height);
 #endif
 
+	if (!renderer->sdlTex) {
+		return false;
+	}
 	int stride;
-	SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride);
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+	if (!SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride)) {
+		return false;
+	}
+#else
+	if (SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride) != 0) {
+		return false;
+	}
+#endif
 	renderer->core->setVideoBuffer(renderer->core, renderer->outputBuffer, stride / BYTES_PER_PIXEL);
 
 	return true;

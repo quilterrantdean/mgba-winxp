@@ -193,6 +193,12 @@ Then finally build it by running these commands:
 
 Please note that this build of mGBA for Windows is not suitable for distribution, due to the scattering of DLLs it needs to run, but is perfect for development. However, if distributing such a build is desired (e.g. for testing on machines that don't have the MSYS2 environment installed), running `cpack -G ZIP` will prepare a zip file with all of the necessary DLLs.
 
+##### Windows XP (32-bit)
+
+For the legacy x86 profile targeting Windows XP and Pentium 4 Prescott, see the
+[Windows XP build notes](doc/windows-xp-prescott.md). The GitHub Actions workflow
+produces a portable SDL2 build and validates its PE architecture/imports.
+
 ##### Visual Studio
 
 To build using Visual Studio is a similarly complicated setup. To begin you will need to install [vcpkg](https://github.com/Microsoft/vcpkg). After installing vcpkg you will need to install several additional packages:

@@ -70,7 +70,9 @@ if(USE_PIXMAN)
 endif()
 
 if(WIN32)
-	list(APPEND SDL_LIBRARY imm32 setupapi version winmm)
+	# The XP build links SDL2 statically, so propagate the system libraries
+	# that SDL's CMake package normally attaches to its imported target.
+	list(APPEND SDL_LIBRARY user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32 dinput8)
 elseif(APPLE)
 	list(APPEND SDL_LIBRARY "-framework AppKit" "-framework AudioUnit" "-framework Carbon" "-framework CoreAudio" "-framework AudioToolbox" "-framework ForceFeedback" "-framework IOKit")
 	if(NOT CMAKE_SYSTEM_VERSION VERSION_LESS "17.0") # Darwin 17.x is macOS 10.13

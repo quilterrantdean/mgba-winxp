@@ -1,0 +1,166 @@
+name: Windows XP 32-bit (Pentium 4 Prescott)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Cross-build XP x86 executable
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out mGBA
+        uses: actions/checkout@v4
+
+      - name: Install the i686 MinGW-w64 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            cmake ninja-build \
+            gcc-mingw-w64-i686 g++-mingw-w64-i686 \
+            binutils-mingw-w64-i686
+
+      - name: Check out XP-compatible SDL 2.0.22
+        uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-2.0.22
+          path: build/sdl-src
+          fetch-depth: 1
+
+      - name: Verify the cross compiler
+        run: |
+          test "$(i686-w64-mingw32-gcc -dumpmachine)" = "i686-w64-mingw32"
+          i686-w64-mingw32-gcc --version
+          cmake --version
+
+      - name: Configure static SDL2 for XP and Prescott
+        run: |
+          cmake -S build/sdl-src -B build/sdl-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/windows-xp-i686.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="${PWD}/build/sdl-install" \
+            -DCMAKE_C_FLAGS="-D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DNTDDI_VERSION=0x05010000 -march=prescott -mtune=prescott -mfpmath=sse" \
+            -DCMAKE_CXX_FLAGS="-D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -DNTDDI_VERSION=0x05010000 -march=prescott -mtune=prescott -mfpmath=sse" \
+            -DSDL_SHARED=OFF \
+            -DSDL_STATIC=ON \
+            -DSDL_TEST=OFF \
+            -DSDL_DIRECTX=ON \
+            -DSDL_RENDER_D3D=ON \
+            -DSDL_WASAPI=OFF \
+            -DSDL_XINPUT=OFF \
+            -DSDL_HIDAPI=OFF \
+            -DSDL_HIDAPI_JOYSTICK=OFF \
+            -DSDL_OPENGL=OFF \
+            -DSDL_OPENGLES=OFF \
+            -DSDL_VULKAN=OFF
+
+      - name: Build and install static SDL2
+        run: |
+          cmake --build build/sdl-build --parallel 2
+          cmake --install build/sdl-build
+
+      - name: Configure mGBA XP build
+        run: |
+          cmake -S . -B build/xp32 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/windows-xp-i686.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMGBA_WINDOWS_XP=ON \
+            -DBUILD_QT=OFF \
+            -DBUILD_SDL=ON \
+            -DSDL_VERSION=2 \
+            -DSDL2_INCLUDE_DIRS="${PWD}/build/sdl-install/include/SDL2" \
+            -DSDL2_LIBRARIES_TEMP="${PWD}/build/sdl-install/lib/libSDL2.a" \
+            -DSDL2MAIN_LIBRARY="${PWD}/build/sdl-install/lib/libSDL2main.a" \
+            -DBUILD_GL=OFF \
+            -DBUILD_GLES2=OFF \
+            -DBUILD_GLES3=OFF \
+            -DUSE_EPOXY=OFF \
+            -DBUILD_STATIC=ON \
+            -DBUILD_SHARED=OFF \
+            -DBUILD_LTO=ON \
+            -DDISABLE_DEPS=OFF \
+            -DUSE_FFMPEG=OFF \
+            -DUSE_ZLIB=ON \
+            -DUSE_PNG=ON \
+            -DUSE_MINIZIP=OFF \
+            -DUSE_LIBZIP=OFF \
+            -DUSE_SQLITE3=ON \
+            -DUSE_ELF=OFF \
+            -DUSE_LUA=OFF \
+            -DUSE_JSON_C=OFF \
+            -DUSE_FREETYPE=OFF \
+            -DUSE_DISCORD_RPC=OFF \
+            -DUSE_LZMA=ON \
+            -DENABLE_SCRIPTING=OFF \
+            -DENABLE_DEBUGGERS=OFF \
+            -DENABLE_GDB_STUB=OFF \
+            -DBUILD_TEST=OFF \
+            -DBUILD_SUITE=OFF \
+            -DBUILD_CINEMA=OFF \
+            -DBUILD_PERF=OFF \
+            -DBUILD_HEADLESS=OFF \
+            -DBUILD_LIBRETRO=OFF
+
+      - name: Build mGBA
+        run: cmake --build build/xp32 --parallel 2
+
+      - name: Verify 32-bit PE and XP-compatible imports
+        shell: bash
+        run: |
+          executable=build/xp32/mgba-sdl.exe
+          imports="$(i686-w64-mingw32-objdump -p "$executable")"
+          i686-w64-mingw32-objdump -f "$executable" | grep -q 'file format pei-i386'
+
+          if printf '%s\n' "$imports" | grep -Eiq 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)'; then
+            echo "The build still depends on a non-system runtime DLL."
+            printf '%s\n' "$imports" | grep -Ei 'DLL Name: (SDL2\.dll|libgcc|libstdc\+\+|libwinpthread)'
+            exit 1
+          fi
+
+          if printf '%s\n' "$imports" | grep -Eiq 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool'; then
+            echo "An API newer than Windows XP appears in the executable import table."
+            printf '%s\n' "$imports" | grep -Ei 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool'
+            exit 1
+          fi
+
+      - name: Stage portable build and licenses
+        run: |
+          mkdir -p build/dist/licenses
+          cp build/xp32/mgba-sdl.exe build/dist/mgba.exe
+          cp LICENSE build/dist/licenses/mGBA-MPL-2.0.txt
+          cp build/sdl-src/LICENSE.txt build/dist/licenses/SDL2-2.0.22.txt
+          cp src/third-party/zlib/LICENSE build/dist/licenses/zlib.txt
+          cp src/third-party/libpng/LICENSE build/dist/licenses/libpng.txt
+          cp res/licenses/inih.txt build/dist/licenses/inih.txt
+          cp res/licenses/sqlite3.txt build/dist/licenses/sqlite3.txt
+          cp res/licenses/lzma.txt build/dist/licenses/lzma.txt
+          cat > build/dist/README.txt <<'EOF'
+          mGBA — Windows XP 32-bit / Pentium 4 Prescott
+
+          Executable: mgba.exe (SDL2 frontend)
+          Target: 32-bit x86, Windows XP API level, Pentium 4 Prescott/SSE3.
+          Windows XP SP3 is recommended. The executable is statically linked
+          with SDL2 and the MinGW runtime; Windows system DLLs are still used.
+
+          SDL first tries an accelerated Direct3D renderer and falls back to
+          SDL's software renderer, so an OpenGL-capable GPU is not required.
+          Qt, OpenGL, FFmpeg, Lua scripting, Discord RPC, and debugger support
+          are intentionally omitted from this legacy-compatible build.
+
+          The CI verifies the PE architecture and checks direct imports against
+          a list of post-XP APIs. It does not boot the executable on an actual
+          Windows XP installation; please test on the target hardware.
+          See the licenses directory for bundled third-party notices.
+          EOF
+
+      - name: Upload portable XP build
+        uses: actions/upload-artifact@v4
+        with:
+          name: mgba-windows-xp-i686-prescott
+          path: build/dist/
+          if-no-files-found: error
