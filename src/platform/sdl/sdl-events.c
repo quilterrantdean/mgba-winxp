@@ -479,12 +479,28 @@ void mSDLUpdateJoysticks(struct mSDLEvents* events, const struct Configuration* 
 #ifdef _WIN32
 	// XXX: The message loop can cause the Qt event loop to re-enter, which can
 	// cause deadlocks in some circumstances. We don't care about the message
-	// loop anyway, so we temporarily disable it
+	// loop anyway, so we temporarily disable it.
+#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_SetHintWithPriority(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, "0", SDL_HINT_OVERRIDE);
+#else
+	const char* messageLoopHint = SDL_GetHint(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP);
+	char* savedMessageLoopHint = messageLoopHint ? SDL_strdup(messageLoopHint) : NULL;
+	bool canRestoreMessageLoopHint = !messageLoopHint || savedMessageLoopHint;
+	if (canRestoreMessageLoopHint) {
+		SDL_SetHintWithPriority(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, "0", SDL_HINT_OVERRIDE);
+	}
+#endif
 #endif
 	SDL_PumpEvents();
 #ifdef _WIN32
+#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_ResetHint(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP);
+#else
+	if (canRestoreMessageLoopHint) {
+		SDL_SetHintWithPriority(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, savedMessageLoopHint ? savedMessageLoopHint : "1", SDL_HINT_OVERRIDE);
+	}
+	SDL_free(savedMessageLoopHint);
+#endif
 #endif
 	SDL_Event event;
 	while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_JOYDEVICEADDED, SDL_JOYDEVICEREMOVED) > 0) {
