@@ -10,6 +10,13 @@ separador **Actions** como `mgba-windows-xp-i686-prescott`.
 - `mgba.exe` — frontend Qt 5.6.3, com menus, definições e diálogos.
 - `mgba-sdl.exe` — frontend SDL2 independente.
 
+No perfil XP, por predefinição, o frontend Qt usa a entrada por teclado do
+próprio Qt e não inicializa o driver SDL de gamepads/sensores. O SDL pode
+reentrar no loop de mensagens do Qt ao abrir menus; para usar um gamepad, inicia
+`mgba-sdl.exe`, que mantém o suporte SDL completo. É possível reativar o driver
+no frontend Qt com `-DMGBA_WINDOWS_XP_QT_SDL_INPUT=ON`, mas essa combinação não
+está validada no XP e pode reproduzir o crash.
+
 O pacote inclui as DLLs Qt 5.6.3, o plugin Windows em `plugins/platforms`, os
 plugins Qt distribuídos pela build, `qt.conf` e as DLLs MinGW necessárias. Os
 binários partilham o mesmo core mGBA e SDL2; os papéis dos executáveis não são

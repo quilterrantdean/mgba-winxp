@@ -41,7 +41,7 @@
 #include "GDBController.h"
 #include "GDBWindow.h"
 #include "GIFView.h"
-#ifdef BUILD_SDL
+#if defined(BUILD_SDL) && (!defined(MGBA_WINDOWS_XP) || defined(MGBA_WINDOWS_XP_QT_SDL_INPUT))
 #include "input/SDLInputDriver.h"
 #endif
 #include "IOViewer.h"
@@ -183,7 +183,10 @@ Window::Window(CoreManager* manager, ConfigController* config, int playerId, QWi
 	m_mustReset.setInterval(MUST_RESTART_TIMEOUT);
 	m_mustReset.setSingleShot(true);
 
-#ifdef BUILD_SDL
+// On XP, avoid initializing SDL's Windows video/event pump inside Qt. SDL's
+// joystick polling can re-enter the Qt event loop while a menu is open; the
+// separate SDL frontend still provides full gamepad support.
+#if defined(BUILD_SDL) && (!defined(MGBA_WINDOWS_XP) || defined(MGBA_WINDOWS_XP_QT_SDL_INPUT))
 	m_inputController.addInputDriver(std::make_shared<SDLInputDriver>(&m_inputController));
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	m_inputController.setGamepadDriver(SDL_BINDING_CONTROLLER);
