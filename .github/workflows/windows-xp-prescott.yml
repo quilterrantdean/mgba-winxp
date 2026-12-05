@@ -169,9 +169,9 @@ jobs:
             exit 1
           fi
 
-          if printf '%s\n' "$imports" | grep -Eiq 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool'; then
-            echo "An API newer than Windows XP appears in the executable import table."
-            printf '%s\n' "$imports" | grep -Ei 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool'
+          if printf '%s\n' "$imports" | grep -Eiq 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|_?putenv_s'; then
+            echo "An API or CRT import unavailable on Windows XP appears in the executable import table."
+            printf '%s\n' "$imports" | grep -Ei 'GetTickCount64|InitializeConditionVariable|SleepConditionVariableCS|WakeAllConditionVariable|InitOnceExecuteOnce|SHGetKnownFolderPath|InitializeCriticalSectionEx|GetFileInformationByHandleEx|GetFinalPathNameByHandleW|CreateThreadpool|_?putenv_s'
             exit 1
           fi
 
