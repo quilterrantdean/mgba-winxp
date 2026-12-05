@@ -60,9 +60,30 @@ jobs:
             -DSDL_VULKAN=OFF
 
       - name: Build and install static SDL2
+        shell: bash
         run: |
-          cmake --build build/sdl-build --parallel 2
-          cmake --install build/sdl-build
+          run_with_log() {
+            local title="$1"
+            local log="$2"
+            shift 2
+            set +e
+            "$@" 2>&1 | tee "$log"
+            local command_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$command_status" -eq 0 ]; then
+              return 0
+            fi
+            echo "$title failed; last output follows:"
+            tail -n 35 "$log"
+            while IFS= read -r line; do
+              line=${line//%/%25}
+              line=${line//$'\r'/%0D}
+              printf '::error title=%s detail::%s\n' "$title" "$line"
+            done < <(tail -n 35 "$log")
+            return "$command_status"
+          }
+          run_with_log SDL_build build/sdl-build.log cmake --build build/sdl-build --parallel 2
+          run_with_log SDL_install build/sdl-install.log cmake --install build/sdl-build
 
       - name: Configure mGBA XP build
         run: |
@@ -107,7 +128,22 @@ jobs:
             -DBUILD_LIBRETRO=OFF
 
       - name: Build mGBA
-        run: cmake --build build/xp32 --parallel 2
+        shell: bash
+        run: |
+          set +e
+          cmake --build build/xp32 --parallel 2 2>&1 | tee build/mgba-build.log
+          build_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$build_status" -ne 0 ]; then
+            echo "mGBA build failed; last output follows:"
+            tail -n 35 build/mgba-build.log
+            while IFS= read -r line; do
+              line=${line//%/%25}
+              line=${line//$'\r'/%0D}
+              printf '::error title=mGBA build detail::%s\n' "$line"
+            done < <(tail -n 35 build/mgba-build.log)
+            exit "$build_status"
+          fi
 
       - name: Verify 32-bit PE and XP-compatible imports
         shell: bash
