@@ -131,7 +131,10 @@ jobs:
           run_with_log SDL_install build/sdl-install.log cmake --install build/sdl-build
 
       - name: Configure mGBA XP build
+        shell: bash
         run: |
+          set -euo pipefail
+          set +e
           cmake -S . -B build/xp32 -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="${PWD}/cmake/toolchains/windows-xp-i686-qt.cmake" \
             -DCMAKE_PREFIX_PATH="${PWD}/build/qt-target/usr/local/qt5.6" \
@@ -174,7 +177,23 @@ jobs:
             -DBUILD_CINEMA=OFF \
             -DBUILD_PERF=OFF \
             -DBUILD_HEADLESS=OFF \
-            -DBUILD_LIBRETRO=OFF
+            -DBUILD_LIBRETRO=OFF 2>&1 | tee build/mgba-configure.log
+          configure_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$configure_status" -ne 0 ]; then
+            echo "mGBA CMake configuration failed; relevant output follows:"
+            details=$(grep -Ei 'CMake Error|FATAL ERROR|Could NOT find|Could not find|not found|error:' build/mgba-configure.log | tail -n 20 || true)
+            if [ -z "$details" ]; then
+              details=$(tail -n 20 build/mgba-configure.log)
+            fi
+            printf '%s\n' "$details"
+            while IFS= read -r line; do
+              line=${line//%/%25}
+              line=${line//$'\r'/%0D}
+              printf '::error title=mGBA configure detail::%s\n' "$line"
+            done <<< "$details"
+            exit "$configure_status"
+          fi
 
       - name: Build mGBA
         shell: bash
