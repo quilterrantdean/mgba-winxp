@@ -75,7 +75,9 @@ signals:
 	void startDrawing();
 	void shutdown();
 	void paused(bool);
+#if defined(BUILD_GL) || defined(BUILD_GLES2)
 	void shaderSelectorAdded(ShaderSelector*);
+#endif
 
 public slots:
 	void setController(CoreController* controller);
