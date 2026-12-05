@@ -54,6 +54,7 @@ jobs:
             -DSDL_RENDER_D3D=ON \
             -DSDL_WASAPI=OFF \
             -DSDL_XINPUT=ON \
+            -DHAVE_WINDOWS_GAMING_INPUT_H=OFF \
             -DSDL_HIDAPI=OFF \
             -DSDL_HIDAPI_JOYSTICK=OFF \
             -DSDL_OPENGL=OFF \
