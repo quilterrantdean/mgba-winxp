@@ -3,8 +3,8 @@
 # host (Linux) libraries or tools.
 include("${CMAKE_CURRENT_LIST_DIR}/windows-xp-i686.cmake")
 
-if(NOT MGBA_WINDOWS_XP_QT_SYSROOT)
-	message(FATAL_ERROR "Set MGBA_WINDOWS_XP_QT_SYSROOT to the Qt target install root")
+# CMake reloads the toolchain in compiler-identification try_compile calls;
+# those nested calls do not need the Qt root, so add it only when supplied.
+if(MGBA_WINDOWS_XP_QT_SYSROOT)
+	set(CMAKE_FIND_ROOT_PATH "${MGBA_WINDOWS_XP_QT_SYSROOT};${CMAKE_FIND_ROOT_PATH}")
 endif()
-
-set(CMAKE_FIND_ROOT_PATH "${MGBA_WINDOWS_XP_QT_SYSROOT};${CMAKE_FIND_ROOT_PATH}")
