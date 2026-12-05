@@ -16,12 +16,12 @@ jobs:
       - name: Check out mGBA
         uses: actions/checkout@v4
 
-      - name: Install the i686 MinGW-w64 toolchain
+      - name: Install the i686 MinGW-w64 POSIX toolchain
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             cmake ninja-build make bison flex gperf perl python-is-python3 \
-            gcc-mingw-w64-i686 g++-mingw-w64-i686 \
+            gcc-mingw-w64-i686-posix g++-mingw-w64-i686-posix \
             binutils-mingw-w64-i686
 
       - name: Check out XP-compatible SDL 2.0.22
@@ -72,8 +72,11 @@ jobs:
 
       - name: Verify the cross compiler
         run: |
-          test "$(i686-w64-mingw32-gcc -dumpmachine)" = "i686-w64-mingw32"
-          i686-w64-mingw32-gcc --version
+          test "$(i686-w64-mingw32-gcc-posix -dumpmachine)" = "i686-w64-mingw32"
+          compiler_info="$(i686-w64-mingw32-g++-posix -v 2>&1)"
+          printf '%s\n' "$compiler_info"
+          grep -q '^Thread model: posix$' <<< "$compiler_info"
+          i686-w64-mingw32-gcc-posix --version
           cmake --version
 
       - name: Configure static SDL2 for XP and Prescott
@@ -305,9 +308,9 @@ jobs:
           # Qt is dynamically linked so its LGPL libraries and QPA plugins can
           # be replaced. Include the matching MinGW runtime DLLs when present.
           for runtime in libgcc_s_dw2-1.dll libgcc_s_sjlj-1.dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-            runtime_path="$(i686-w64-mingw32-g++ -print-file-name="$runtime")"
+            runtime_path="$(i686-w64-mingw32-g++-posix -print-file-name="$runtime")"
             if [[ ! -f "$runtime_path" ]]; then
-              runtime_path="$(find /usr/i686-w64-mingw32 /usr/lib/gcc/i686-w64-mingw32 -type f -name "$runtime" -print -quit 2>/dev/null || true)"
+              runtime_path="$(find /usr/i686-w64-mingw32 /usr/lib/gcc/i686-w64-mingw32 -type f -path '*posix*' -name "$runtime" -print -quit 2>/dev/null || true)"
             fi
             if [[ -n "$runtime_path" && -f "$runtime_path" ]]; then
               cp -f "$runtime_path" "$dist/"

@@ -27,7 +27,9 @@ software, sem exigir uma GPU OpenGL.
 
 ## Alvo e compatibilidade
 
-- MinGW-w64/GCC `i686`; executáveis PE de 32 bits.
+- MinGW-w64/GCC `i686` com modelo de threads POSIX; executáveis PE de 32 bits.
+  O modelo `win32` do GCC pode emitir imports de APIs introduzidas no Vista,
+  incluindo variáveis de condição e `GetThreadId`.
 - API Windows limitada a XP (`WINVER`, `_WIN32_WINNT` e `NTDDI_VERSION` em
   `0x0501` / `0x05010000`).
 - `-march=prescott -mtune=prescott -mfpmath=sse`; requer SSE3. O alvo é um

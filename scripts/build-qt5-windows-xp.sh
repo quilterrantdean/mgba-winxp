@@ -42,6 +42,21 @@ run_logged() {
 	return "$status"
 }
 
+# Keep both Qt and mGBA on MinGW's POSIX thread model. The win32 thread model
+# emits Vista condition-variable and GetThreadId imports that XP cannot use.
+qt_c_compiler=i686-w64-mingw32-gcc-posix
+qt_cxx_compiler=i686-w64-mingw32-g++-posix
+if ! command -v "$qt_c_compiler" >/dev/null || ! command -v "$qt_cxx_compiler" >/dev/null; then
+	echo "The i686 MinGW-w64 POSIX-thread compilers are required." >&2
+	exit 1
+fi
+compiler_info="$("$qt_cxx_compiler" -v 2>&1)"
+if ! grep -q '^Thread model: posix$' <<< "$compiler_info"; then
+	printf '%s\n' "$compiler_info" >&2
+	echo "The selected MinGW-w64 compiler does not use the POSIX thread model." >&2
+	exit 1
+fi
+
 # Qt 5.6 is the last Qt 5 line supported on Windows XP. Keep its MinGW target
 # API and generated instructions at the same XP / Prescott baseline as mGBA.
 qt_spec="$qt_source/mkspecs/win32-g++-xp"
@@ -51,6 +66,10 @@ cat >> "$qt_spec/qmake.conf" <<'EOF'
 
 # Let the Windows SDK derive NTDDI_VERSION from _WIN32_WINNT consistently.
 DEFINES += _WIN32_WINNT=0x0501 WINVER=0x0501
+QMAKE_CC = i686-w64-mingw32-gcc-posix
+QMAKE_CXX = i686-w64-mingw32-g++-posix
+QMAKE_LINK = i686-w64-mingw32-g++-posix
+QMAKE_LINK_C = i686-w64-mingw32-gcc-posix
 QMAKE_CFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
 QMAKE_CXXFLAGS += -march=prescott -mtune=prescott -mfpmath=sse
 EOF

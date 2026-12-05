@@ -3,8 +3,10 @@
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR i686)
 
-set(CMAKE_C_COMPILER i686-w64-mingw32-gcc)
-set(CMAKE_CXX_COMPILER i686-w64-mingw32-g++)
+# Use the POSIX thread-model runtime: the MinGW win32 thread model imports
+# Vista condition-variable APIs and GetThreadId, which are unavailable on XP.
+set(CMAKE_C_COMPILER i686-w64-mingw32-gcc-posix)
+set(CMAKE_CXX_COMPILER i686-w64-mingw32-g++-posix)
 find_program(CMAKE_RC_COMPILER NAMES i686-w64-mingw32-windres)
 if(NOT CMAKE_RC_COMPILER)
 	message(FATAL_ERROR "i686-w64-mingw32-windres was not found; install binutils-mingw-w64-i686")
