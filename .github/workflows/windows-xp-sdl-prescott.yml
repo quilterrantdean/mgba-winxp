@@ -37,6 +37,9 @@ jobs:
       - name: Test SDL2 shortcut dispatch
         run: python3 scripts/test-sdl-shortcuts.py
 
+      - name: Test rewind history and byte-tail patches with sanitizers
+        run: python3 scripts/test-rewind.py
+
       - name: Check out XP-compatible SDL 2.0.22
         uses: actions/checkout@v4
         with:

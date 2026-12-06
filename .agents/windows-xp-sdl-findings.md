@@ -138,3 +138,30 @@ Para recolher dados com o Dr. Watson no XP:
   as instruções de pastas, atalhos, holds/releases e recuperação de pausa.
 - Teste `scripts/test-sdl-shortcuts.py`: compila handler real com stubs,
   verifica dispatcher SDL2; incluído no workflow único. Não simula driver/XP.
+
+
+## Rewind: crash reportado ao esgotar histórico pouco após arranque
+
+- Observação do utilizador, não debug: manter rewind após ~1s de jogo pode
+  produzir `Illegal opcode`, `Jumped to invalid address`, `The game crashed!`.
+  Com mais histórico, pode chegar ao limite e ficar parado corretamente.
+- Reproduzida corrupção sintética **antes da correção**, sem ROM: quatro
+  captures concluídas + uma pendente, restore até vazio, frames devolvidos
+  valores-base 300,384,484 em vez de 300,200,100,0.
+  `ready` não era tratado antes de append/restore: snapshots já trocados,
+  mas patches/índices ainda da captura anterior. Agora ambos concluem diff
+  pendente sob mutex e limpam `ready`; worker vê que já não há trabalho.
+- Índice `current` explicitamente inicializado; resultado de load propagado.
+- Encontrado segundo defeito real no patch: tail usava ponteiros uint32_t
+  para ler/escrever bytes e não reinicializava offset de um novo extent
+  final. ASan reproduziu heap-buffer-overflow num diff de 3 bytes. Corrigido
+  diff e apply para tails bytewise, offsets não alinhados e bounds de extents;
+  bulk XOR mantém blocos de 16 bytes.
+- Testes novos `scripts/test-rewind.py` + `scripts/tests/rewind-regression.c`,
+  fontes reais rewind/patch/VFS, serializer sintético, ASan/UBSan, quatro
+  padrões em tamanhos 0..1055, worker pendente determinístico/worker POSIX
+  real, histórico vazio/1/2/60/620 capturas, capacidade 1/8/600, wrap,
+  esgotamento repetido, retoma/ramificação, snapshots de tamanho variável, lotes e falha de load. Passam.
+- Testes no workflow único existente, guia atualizado. Falta confirmar o
+  cenário reportado no XP/Prescott/FX 5200; não foi executado o ROM aqui.
+  Testar com backup de saves; até lá, `rewindEnable=0` e reiniciar é contorno.

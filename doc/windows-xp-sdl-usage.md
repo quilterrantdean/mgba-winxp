@@ -158,6 +158,29 @@ de `videoSync`. Falha do driver gera `Could not change presentation VSync`;
 nesse caso o VSync pode continuar a limitar a apresentação. Isto precisa
 de confirmação com o driver da FX 5200, não apenas compilação.
 
+### Esgotar o histórico de rewind
+
+É normal chegar à entrada mais antiga e a emulação ficar à espera enquanto
+manténs rewind. **Soltar F10 deve permitir continuar** (salvo pausa manual
+anterior). Não é normal aparecer `The game crashed!`, `Illegal opcode` ou
+`Jumped to invalid address` nessa operação.
+
+Foi reportado esse crash sobretudo fazendo rewind pouco depois de iniciar.
+Os testes locais encontraram corrupção quando o cálculo de uma diferença
+ainda estava pendente no worker; o append/restauro agora termina esse trabalho
+sob o mutex antes de mexer nos dois snapshots. Corrigiram-se também acessos
+incorretos aos bytes finais do patch de rewind. São defeitos demonstrados
+em testes sintéticos, **não uma confirmação de execução do jogo no XP**.
+
+Para validar no equipamento, fazer backup do `.sav` e dos estados, idealmente
+testar numa cópia separada da pasta do emulador. Repetir: (1) iniciar e manter
+F10 após cerca de um segundo; (2) esgotar o histórico, manter premido e soltar;
+(3) deixar correr mais que a capacidade, esgotar e soltar; (4) repetir ciclos
+de avançar/recuar. A expectativa é parar no limite e retomar sem instruções
+inválidas nem crash. Guardar o log se persistir. Para evitar o defeito nas
+builds antigas enquanto se testa a nova, não usar rewind (`rewindEnable=0`
+e reiniciar); não é necessário alterar os saves para o desativar.
+
 Para diagnosticar velocidade: usar uma cena em movimento, desativar rewind
 temporariamente (`rewindEnable=0`, reiniciar), comparar execução normal com
 Tab mantido. Não avaliar fast-forward estando pausado por frame advance.
@@ -262,5 +285,8 @@ teclado são secções separadas, não opções de `[ports.sdl]`.
 - `src/platform/sdl/sdl-audio.c`: relação entre áudio e `fpsTarget`.
 - `include/mgba/core/serialize.h`: bits de extdata.
 - `src/gba/core.c`, `src/gb/core.c`, `include/mgba/gb/interface.h`: opções específicas GBA/GB e pesquisa de paletas.
+- `scripts/test-rewind.py` / `scripts/tests/rewind-regression.c`: código real de
+  rewind, patch e VFS com serialização sintética, ASan/UBSan, trabalho pendente
+  e worker POSIX real. Não executa o ROM nem a thread/driver do Windows.
 - `scripts/test-sdl-shortcuts.py`: teste do despacho real dos atalhos SDL2 com
   stubs (não testa driver, janela, áudio ou execução no XP).

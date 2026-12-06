@@ -29,6 +29,7 @@ void mCoreRewindContextInit(struct mCoreRewindContext* context, size_t entries, 
 	}
 	context->previousState = VFileMemChunk(0, 0);
 	context->currentState = VFileMemChunk(0, 0);
+	context->current = 0;
 	context->size = 0;
 	context->rewindFrameCounter = 0;
 #ifndef DISABLE_THREADING
@@ -74,6 +75,12 @@ void mCoreRewindAppend(struct mCoreRewindContext* context, struct mCore* core) {
 #ifndef DISABLE_THREADING
 	if (context->onThread) {
 		MutexLock(&context->mutex);
+		// The worker may not have run yet. Its diff belongs to the current
+		// pair of snapshots: finish it before swapping or restoring them.
+		if (context->ready) {
+			_rewindDiff(context);
+			context->ready = false;
+		}
 	}
 #endif
 	struct VFile* nextState = context->previousState;
@@ -124,6 +131,12 @@ bool mCoreRewindRestore(struct mCoreRewindContext* context, struct mCore* core, 
 #ifndef DISABLE_THREADING
 	if (context->onThread) {
 		MutexLock(&context->mutex);
+		// The worker may not have run yet. Its diff belongs to the current
+		// pair of snapshots: finish it before swapping or restoring them.
+		if (context->ready) {
+			_rewindDiff(context);
+			context->ready = false;
+		}
 	}
 #endif
 	if (!context->size) {
@@ -159,7 +172,7 @@ bool mCoreRewindRestore(struct mCoreRewindContext* context, struct mCore* core, 
 		context->currentState = nextState;
 	}
 
-	mCoreLoadStateNamed(core, context->currentState, SAVESTATE_SAVEDATA | SAVESTATE_RTC);
+	bool success = mCoreLoadStateNamed(core, context->currentState, SAVESTATE_SAVEDATA | SAVESTATE_RTC);
 
 
 #ifndef DISABLE_THREADING
@@ -167,7 +180,7 @@ bool mCoreRewindRestore(struct mCoreRewindContext* context, struct mCore* core, 
 		MutexUnlock(&context->mutex);
 	}
 #endif
-	return true;
+	return success;
 }
 
 #ifndef DISABLE_THREADING

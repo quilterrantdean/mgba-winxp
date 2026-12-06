@@ -152,3 +152,30 @@ Ctrl com todos os estados Num/Caps, fullscreen com erro, hold/release,
 repetição, save/load, screenshot, reset e pausa/frame advance/retomar.
 Não executa SDL, a máquina emulada ou o driver: o teste físico continua
 necessário. Este teste corre no único workflow existente antes da build.
+
+## Rewind: corrupção com histórico curto / trabalho pendente
+
+Relato no XP: `Illegal opcode`/`Jumped to invalid address` e `The game crashed!`
+ao manter rewind perto do início; com histórico mais longo, o limite podia
+parar corretamente. O relatório é observação de uso, sem dump/debug.
+
+A investigação local reproduziu corrupção de snapshots sem ROM quando
+`mCoreRewindRestore` era chamado com `ready=true` (diff ainda pendente): os
+buffers já tinham sido trocados por append, mas os índices/diffs ainda eram
+da captura anterior. Append também podia ultrapassar trabalho pendente.
+Agora ambos terminam o diff pendente sob o mesmo mutex antes de manipular
+os snapshots; o worker não o executa de novo. O índice `current` é inicializado
+explicitamente e o restauro propaga o resultado do carregamento do estado.
+
+Outro teste ASan demonstrou leitura fora de limites nos bytes finais de
+`diffPatchFast`. Corrigidos os ponteiros de bytes, o reinício do offset dos
+extents finais e o tratamento byte-a-byte no apply (incluindo offsets não
+alinhados); o caminho bulk XOR de 16 bytes mantém-se.
+
+`python3 scripts/test-rewind.py` compila as fontes reais de rewind, PatchFast
+e VFS de memória com ASan/UBSan. Só substitui serialização por snapshots
+sintéticos. Cobre 0..1055 bytes com quatro padrões e XOR nos dois sentidos,
+histórico vazio/curto/cheio/circular, worker pendente controlado, worker
+POSIX real, retoma, snapshots de tamanho variável, restauro em lote e falha do load. Corre no workflow único.
+Não confirma por si só a causa exata no ROM reportado nem testa Windows XP;
+a validação física com a build corrigida continua necessária.
