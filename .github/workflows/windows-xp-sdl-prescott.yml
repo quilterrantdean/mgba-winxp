@@ -394,10 +394,12 @@ jobs:
           OpenGL-capable GPU is not required. There is no config.ini option
           to choose the renderer; videoSync is mGBA's internal frame sync,
           not the renderer's vsync. By default, the SDL2 renderer preserves
-          the frame aspect ratio and uses one integer scale for both axes,
-          centered with black bars as needed. If 1x does not fit, it falls
-          back to proportional fractional downscaling. The output size is
-          queried dynamically; no desktop resolution is hardcoded.
+          the frame aspect ratio and uses the largest integer scale for both
+          axes, centered with black bars as needed. Pass -1 through -8 or
+          --scale X to request a fullscreen integer factor; requests larger
+          than the output are clamped to fit. If 1x does not fit, it falls back
+          to proportional fractional downscaling. Output size is queried
+          dynamically; no desktop resolution is hardcoded.
 
           Audio uses DirectSound when no SDL_AUDIODRIVER hint is set.
           FFmpeg, Lua scripting, Discord RPC and the debugger are omitted.

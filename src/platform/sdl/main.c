@@ -112,6 +112,10 @@ int main(int argc, char** argv) {
 	if (renderer.ratio == 0) {
 		renderer.ratio = 1;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	renderer.fullscreenScale = graphicsOpts.multiplier;
+	renderer.fullscreenScaleSpecified = graphicsOpts.multiplier > 0;
+#endif
 	opts.width = renderer.width * renderer.ratio;
 	opts.height = renderer.height * renderer.ratio;
 

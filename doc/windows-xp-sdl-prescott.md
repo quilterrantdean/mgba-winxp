@@ -104,19 +104,19 @@ O loop SDL2 agora tenta suspender/restaurar o VSync de apresentação durante
 Tab (SDL 2.0.18+), se o renderer o tinha ativo. Falhas do driver são registadas.
 
 O fullscreen continua borderless (`SDL_WINDOW_FULLSCREEN_DESKTOP`) e não
-muda a resolução do desktop. O renderer SDL2 usa a dimensão da textura como
-logical size e consulta a saída atual do renderer; por isso não depende de
-uma resolução fixa. Por omissão, `lockAspectRatio=1` e `lockIntegerScaling=1`
-selecionam o maior fator inteiro **uniforme** que cabe, centrado com barras
-pretas. Se nem 1× couber, o frontend mantém o logical size e desativa o
-integer scale para reduzir proporcionalmente. As opções são recalculadas ao
-alternar fullscreen ou receber um evento de alteração de tamanho.
+muda a resolução do desktop. O renderer SDL2 consulta as dimensões da textura
+e a saída atual, por isso não depende de uma resolução fixa. Sem escala na
+linha de comandos, `lockAspectRatio=1` e `lockIntegerScaling=1` escolhem o maior
+fator inteiro **uniforme** que cabe, centrado com barras pretas. `-1`…`-8` ou
+`--scale X` pedem esse fator também em fullscreen; se não couber, usa-se o maior
+que caiba. Se nem 1× couber, o frontend reduz proporcionalmente. O ajuste é
+recalculado ao alternar fullscreen ou receber um evento de tamanho.
 
-`videoScale` continua a definir o tamanho inicial da janela, não a escala em
-fullscreen. Com `lockAspectRatio=1` e `lockIntegerScaling=0`, o ajuste de
-proporção usa escala fracionária; com ambos em 0, a textura volta a ocupar toda
-a saída. A build CI verifica a compilação, mas o comportamento dos drivers
-Direct3D/software ainda precisa de confirmação no Prescott/FX 5200.
+`videoScale` continua a definir apenas o tamanho inicial da janela. Com
+`lockAspectRatio=1` e `lockIntegerScaling=0`, o ajuste de proporção usa escala
+fracionária; com ambos em 0, a textura volta a ocupar toda a saída. A build CI
+verifica a compilação, mas o comportamento dos drivers Direct3D/software ainda
+precisa de confirmação no Prescott/FX 5200.
 
 ## Verificação e limitações
 

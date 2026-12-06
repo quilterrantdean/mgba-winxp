@@ -56,6 +56,12 @@ struct mSDLRenderer {
 	int viewportWidth;
 	int viewportHeight;
 	int ratio;
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	int fullscreenScale;
+	bool fullscreenScaleSpecified;
+	SDL_Rect fullscreenScaleRect;
+	bool useFullscreenScaleRect;
+#endif
 
 	bool lockAspectRatio;
 	bool lockIntegerScaling;

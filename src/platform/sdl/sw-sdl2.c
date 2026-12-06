@@ -16,6 +16,8 @@ static void mSDLSWDeinit(struct mSDLRenderer* renderer);
 
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
 static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
+	renderer->useFullscreenScaleRect = false;
+
 	int textureWidth, textureHeight;
 	if (SDL_QueryTexture(renderer->sdlTex, NULL, NULL, &textureWidth, &textureHeight) != 0 ||
 	    textureWidth <= 0 || textureHeight <= 0) {
@@ -32,13 +34,45 @@ static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
 		return;
 	}
 
-	bool useLogicalSize = renderer->lockAspectRatio || renderer->lockIntegerScaling;
-	bool useIntegerScale = renderer->lockIntegerScaling &&
-		mSDLSWIntegerScaleFactor(outputWidth, outputHeight, textureWidth, textureHeight) > 0;
+	bool requestedFullscreenScale = renderer->player.fullscreen && renderer->fullscreenScaleSpecified;
+	unsigned requestedScale = requestedFullscreenScale ? (unsigned) renderer->fullscreenScale : 0;
+	unsigned maximumScale = mSDLSWIntegerScaleFactor(outputWidth, outputHeight, textureWidth, textureHeight, 0);
+	int scaleRectX = 0, scaleRectY = 0, scaleRectWidth = 0, scaleRectHeight = 0;
+	unsigned integerScale = requestedFullscreenScale ?
+		mSDLSWIntegerScaleRect(outputWidth, outputHeight, textureWidth, textureHeight, requestedScale,
+			&scaleRectX, &scaleRectY, &scaleRectWidth, &scaleRectHeight) : maximumScale;
+
+	// An explicit CLI scale is a fixed fullscreen size when it fits. If it is
+	// too large, clamp to the largest integer factor that fits rather than crop.
+	if (requestedFullscreenScale && maximumScale > 0) {
+		if (requestedScale > maximumScale) {
+			mLOG(SDL_EVENTS, WARN, "Requested fullscreen scale %u does not fit; using %u", requestedScale, maximumScale);
+		}
+		if (SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_FALSE) != 0) {
+			mLOG(SDL_EVENTS, WARN, "Could not disable integer scaling for explicit fullscreen scale: %s", SDL_GetError());
+			return;
+		}
+		if (SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0) != 0) {
+			mLOG(SDL_EVENTS, WARN, "Could not disable logical scaling for explicit fullscreen scale: %s", SDL_GetError());
+			return;
+		}
+		renderer->fullscreenScaleRect.x = scaleRectX;
+		renderer->fullscreenScaleRect.y = scaleRectY;
+		renderer->fullscreenScaleRect.w = scaleRectWidth;
+		renderer->fullscreenScaleRect.h = scaleRectHeight;
+		renderer->useFullscreenScaleRect = true;
+		return;
+	}
+
+	if (requestedFullscreenScale) {
+		mLOG(SDL_EVENTS, WARN, "Requested fullscreen scale %u does not fit at 1x; using proportional downscale", requestedScale);
+	}
+	bool useLogicalSize = renderer->lockAspectRatio || renderer->lockIntegerScaling || requestedFullscreenScale;
+	bool useIntegerScale = !requestedFullscreenScale && renderer->lockIntegerScaling && integerScale > 0;
 
 	// Integer scaling requires a logical size. Turn it off before changing or
-	// disabling the logical viewport; re-enable only when a whole-number scale
-	// of at least 1x fits. Smaller outputs then use SDL's proportional fit.
+	// disabling the logical viewport; if less than 1x fits, SDL proportionally
+	// downscales to keep the complete frame visible.
 	if (SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_FALSE) != 0) {
 		mLOG(SDL_EVENTS, WARN, "Could not disable integer scaling: %s", SDL_GetError());
 		SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0);
@@ -161,7 +195,8 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 		if (mCoreSyncWaitFrameStart(&context->impl->sync)) {
 			SDL_UnlockTexture(renderer->sdlTex);
 			SDL_RenderClear(renderer->sdlRenderer);
-			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex, 0, 0);
+			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex, 0,
+				renderer->useFullscreenScaleRect ? &renderer->fullscreenScaleRect : 0);
 			SDL_RenderPresent(renderer->sdlRenderer);
 			int stride;
 			SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride);

@@ -212,19 +212,22 @@ Não alterar simultaneamente muitas opções: guardar uma cópia do INI.
 Ctrl+F usa `SDL_SetWindowFullscreen` em modo desktop: não é uma mudança
 exclusiva de resolução. O renderer SDL2 usa as dimensões nativas do frame como
 logical size e adapta o desenho à saída atual da janela/monitor. O comportamento
-distribuído é `lockAspectRatio=1` e `lockIntegerScaling=1`: escolhe um único
-fator inteiro para X e Y, centra a imagem e deixa barras pretas quando necessário.
-Se nem 1× couber, desativa temporariamente a escala inteira e reduz a imagem
-proporcionalmente para mostrar o frame completo. O cálculo é atualizado ao
-alternar fullscreen ou ao receber uma alteração de tamanho; não depende de uma
-resolução de desktop fixa.
+distribuído é `lockAspectRatio=1` e `lockIntegerScaling=1`: sem escala na linha
+de comandos, escolhe o maior fator inteiro uniforme que cabe, centra a imagem e
+deixa barras pretas quando necessário. Se nem 1× couber, reduz proporcionalmente
+para mostrar o frame completo. O cálculo atualiza ao alternar fullscreen ou ao
+receber uma alteração de tamanho; não depende de uma resolução fixa.
+
+Com `-1`…`-8` ou `--scale X`, o fator inteiro pedido também se aplica ao
+fullscreen: por exemplo, `-1 -f` mantém a imagem a 1×. Se o fator pedido não
+couber, usa-se o maior fator que cabe; se nem 1× couber, faz-se downscale
+proporcional. Sem `-f`, estes argumentos definem o tamanho inicial da janela.
+`videoScale` no INI continua a controlar apenas a janela, não o fator fullscreen.
 
 `lockAspectRatio=1` com `lockIntegerScaling=0` mantém a proporção com escala
-fracionária. `lockIntegerScaling=1` implica proporção e usa o maior fator inteiro
-que cabe. Para voltar ao stretch, definir ambos como 0. `fullscreen=1` permite
-iniciar já em fullscreen; `fullscreen=0` inicia em janela. `videoScale` (1–16)
-continua a controlar apenas o tamanho inicial se não houver multiplicador na
-linha de comandos.
+fracionária. `lockIntegerScaling=1` implica proporção. Para voltar ao stretch,
+definir ambos como 0. `fullscreen=1` permite iniciar já em fullscreen;
+`fullscreen=0` inicia em janela.
 
 Antes da correção, Num Lock/Caps Lock faziam Ctrl+F e Ctrl+P/N/R ser ignorados.
 Na build antiga, desligar ambos é um teste/contorno imediato. Na nova, se a

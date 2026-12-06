@@ -201,12 +201,18 @@ Para recolher dados com o Dr. Watson no XP:
 - `main.c` define os defaults para SDL2 >= 2.0.5; o INI distribuído explicita
   `lockAspectRatio=1` e `lockIntegerScaling=1`. Ambos desligados mantêm stretch;
   integer ligado implica proporção.
-- `scripts/test-sdl-scaling.py` testa a política de fator para dimensões GBA
-  e GB em saídas 4:3, 5:4 e widescreen, incluindo o fallback abaixo de 1×.
-  Ativado no workflow XP. Testes locais de scaling, atalhos e rewind passaram.
+- `scripts/test-sdl-scaling.py` testa a seleção automática/solicitada do fator
+  para dimensões GBA/GB, saídas 4:3, 5:4 e widescreen, retângulos centrados,
+  clamp e fallback abaixo de 1×. Ativado no workflow XP. Testes locais de scaling,
+  atalhos e rewind passaram.
 - A run GitHub Actions `47668578367` para `3c25472` passou: os três testes
   (scaling, atalhos, rewind), build cruzada SDL2 2.0.22, verificação PE/imports
   XP e publicação do artefacto terminaram com sucesso em 2m28s. A anotação
   Node.js 20 das actions é aviso, não falha.
 - Continua pendente o teste físico D3D/software no Prescott/FX 5200; a CI não
   substitui a verificação visual no XP.
+- Seguimento pedido pelo utilizador: argumentos explícitos `-1`…`-8` / `--scale X`
+  definem também um fator fullscreen. Se o pedido couber, desenha nesse fator;
+  se for maior que o máximo, limita ao maior fator que cabe. Sem argumento,
+  mantém o máximo automático. `videoScale` do INI continua a afetar só a janela.
+  Quando nem 1× cabe, mantém-se o fallback fracionário já acordado.

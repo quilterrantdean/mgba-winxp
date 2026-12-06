@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test the resolution-independent integer-fit decision used by the SDL2 renderer.
+"""Test automatic and explicit integer-scale selection for the SDL2 renderer.
 
 This checks the layout policy only; it does not emulate an SDL renderer,
 Direct3D driver, or Windows XP. The XP cross-build and hardware test remain
