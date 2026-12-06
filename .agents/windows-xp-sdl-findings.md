@@ -216,16 +216,22 @@ Para recolher dados com o Dr. Watson no XP:
   se for maior que o máximo, limita ao maior fator que cabe. Sem argumento,
   mantém o máximo automático. `videoScale` do INI continua a afetar só a janela.
   Quando nem 1× cabe, mantém-se o fallback fracionário já acordado.
-- Pedido posterior: OSD SDL com FPS real e percentagem da velocidade nativa,
-  configurável via `fpsCounter`. Usa o frame counter do core (não apenas as
-  apresentações) e atualiza a cada 500 ms. O utilizador reportou possível
-  impacto no CPU e pediu title bar em janela e posição de canto em fullscreen.
-  Alteração em curso: title bar sem extra draw em janela; fullscreen em
-  coordenadas físicas do ecrã, usando barras pretas quando disponíveis. O OSD
-  continua ligado por omissão (`fpsCounter=1`) mas pode ser desligado. O custo
-  maior encontrado era limpar a saída inteira a cada frame; a revisão substitui
-  isso por preencher apenas as barras de letterbox. Testes locais de OSD,
-  scaling (incluindo retângulos 16:10/letterbox), atalhos e rewind passaram. A
-  CI XP `47679751752` para `12d8b68` passou testes, build SDL2 2.0.22, verificações
-  PE/imports e publicação do pacote. Continua pendente validação visual num
-  Windows XP/Prescott real; não há display/ambiente XP neste sandbox.
+- Pedido do utilizador para o OSD: medir FPS real/% da velocidade via frame
+  counter do core (não apresentações), atualização a cada 500 ms; mostrar no
+  title bar em janela e num canto da saída física em fullscreen, preferindo as
+  barras pretas. Implementado; `fpsCounter=1` é o padrão. O custo maior
+  encontrado era limpar a saída inteira a cada frame; agora preenche só as
+  barras de letterbox. Commit `12d8b68` e notas `96c2309`; CI `47679751752` e
+  `47680084204` passaram testes, build SDL2 2.0.22, verificações PE/imports e
+  publicação. Visual XP/Prescott real continua por confirmar.
+- Follow-up: `muteOnRewind` (default 0) soma-se corretamente a mute global,
+  janela e fast-forward. O OSD alterna por Ctrl+F8; F8 continua load-state e
+  Shift+F8 save-state. Reatribui-se com `fpsCounterKey` (nome de tecla SDL).
+  INFO logs agora dizem renderer/flags e driver/formato áudio; `logLevel=15`
+  permite diagnóstico. SDL seleciona DirectSound por padrão sem override e
+  abre o dispositivo Windows predefinido; a emulação e resampling sinc (16
+  taps/canal) continuam CPU-side, sem offload Audigy relevante. Testes locais
+  de atalhos/OSD/scaling/rewind passaram; CI para este follow-up ainda pendente.
+  Performance variável não foi localizada sem dados da máquina: usar Ctrl+F8
+  para A/B do OSD, depois `rewindEnable=0` (reiniciar) e recolher os INFO logs.
+  Não há display/Windows XP neste sandbox para benchmark ou verificação visual.

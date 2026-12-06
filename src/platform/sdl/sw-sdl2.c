@@ -87,7 +87,7 @@ static bool mSDLSWCreateFPSOverlay(struct mSDLRenderer* renderer) {
 }
 
 static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, double speedPercent) {
-	if (!renderer->showFpsCounter) {
+	if (!renderer->player.runtime.fpsCounterEnabled) {
 		return;
 	}
 	if (fps < 0.0) {
@@ -110,7 +110,7 @@ static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, do
 		return;
 	}
 	if (!mSDLSWCreateFPSOverlay(renderer)) {
-		renderer->showFpsCounter = false;
+		renderer->player.runtime.fpsCounterEnabled = false;
 		return;
 	}
 
@@ -153,7 +153,7 @@ static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, do
 }
 
 static void mSDLSWDrawFPSOverlay(struct mSDLRenderer* renderer) {
-	if (!renderer->showFpsCounter || !renderer->player.fullscreen || !renderer->fpsOverlay || !renderer->fpsOverlayReady) {
+	if (!renderer->player.runtime.fpsCounterEnabled || !renderer->player.fullscreen || !renderer->fpsOverlay || !renderer->fpsOverlayReady) {
 		return;
 	}
 	SDL_Rect source = { 0, 0, renderer->fpsOverlayWidth, renderer->fpsOverlayHeight };
@@ -296,6 +296,13 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	if (!renderer->sdlRenderer) {
 		return false;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	SDL_RendererInfo rendererInfo;
+	if (SDL_GetRendererInfo(renderer->sdlRenderer, &rendererInfo) == 0) {
+		mLOG(SDL_EVENTS, INFO, "Using SDL video renderer %s (flags 0x%X)",
+			rendererInfo.name ? rendererInfo.name : "unknown", (unsigned) rendererInfo.flags);
+	}
+#endif
 #endif
 	SDL_GetWindowSize(renderer->window, &renderer->viewportWidth, &renderer->viewportHeight);
 	renderer->player.window = renderer->window;
@@ -314,8 +321,8 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	}
 	SDL_SetRenderDrawColor(renderer->sdlRenderer, 0, 0, 0, 255);
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
-	if (renderer->showFpsCounter && renderer->player.fullscreen && !mSDLSWCreateFPSOverlay(renderer)) {
-		renderer->showFpsCounter = false;
+	if (renderer->player.runtime.fpsCounterEnabled && renderer->player.fullscreen && !mSDLSWCreateFPSOverlay(renderer)) {
+		renderer->player.runtime.fpsCounterEnabled = false;
 	}
 #endif
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
@@ -343,8 +350,9 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	Uint32 fpsLastTicks = SDL_GetTicks();
 	uint32_t fpsLastFrame = renderer->core->frameCounter ? renderer->core->frameCounter(renderer->core) : 0;
+	bool fpsCounterWasEnabled = renderer->player.runtime.fpsCounterEnabled;
 	double nativeFrameRate = 0.0;
-	if (renderer->showFpsCounter && renderer->core->frameCounter && renderer->core->frameCycles && renderer->core->frequency) {
+	if (renderer->core->frameCounter && renderer->core->frameCycles && renderer->core->frequency) {
 		int32_t frameCycles = renderer->core->frameCycles(renderer->core);
 		int32_t frequency = renderer->core->frequency(renderer->core);
 		if (frameCycles > 0 && frequency > 0) {
@@ -370,7 +378,16 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 		}
 
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
-		if (renderer->showFpsCounter && nativeFrameRate > 0.0) {
+		if (fpsCounterWasEnabled != renderer->player.runtime.fpsCounterEnabled) {
+			fpsCounterWasEnabled = renderer->player.runtime.fpsCounterEnabled;
+			fpsLastTicks = SDL_GetTicks();
+			fpsLastFrame = renderer->core->frameCounter ? renderer->core->frameCounter(renderer->core) : 0;
+			renderer->fpsOverlayReady = false;
+			if (!fpsCounterWasEnabled && !renderer->player.fullscreen) {
+				SDL_SetWindowTitle(renderer->window, projectName);
+			}
+		}
+		if (renderer->player.runtime.fpsCounterEnabled && nativeFrameRate > 0.0) {
 			Uint32 currentTicks = SDL_GetTicks();
 			Uint32 elapsed = currentTicks - fpsLastTicks;
 			if (elapsed >= 500) {

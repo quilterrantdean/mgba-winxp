@@ -14,6 +14,9 @@ source = (root / 'src/platform/sdl/sdl-events.c').read_text()
 start = source.index('static void _mSDLHandleKeypress(')
 end = source.index('\n#if SDL_VERSION_ATLEAST(2, 0, 0)\nstatic void _mSDLHandleControllerButton', start)
 handler = source[start:end]
+rewind_start = source.index('static void _mSDLSetRewinding(')
+rewind_end = source.index('\nstatic void _mSDLSetFastForward', rewind_start)
+rewind_setter = source[rewind_start:rewind_end]
 keys = ['UNKNOWN', 'TAB', 'BACKQUOTE', 'BACKSLASH', 'f', 'p', 'n', 'r'] + [f'F{i}' for i in range(1, 13)]
 preamble = r'''
 #include <assert.h>
@@ -42,8 +45,10 @@ struct SDL_KeyboardEvent { int type, repeat; struct { int sym; uint16_t mod; } k
 struct Core { void (*addKeys)(struct Core*, int); void (*clearKeys)(struct Core*, int); };
 struct mCoreThread { struct Core* core; void (*frameCallback)(struct mCoreThread*); };
 struct mSDLPlayer { int bindings, window, fullscreen, windowUpdated;
-    struct { int rewindKey, saveStateFlags, loadStateFlags; bool fastForward; } runtime; };
-static bool paused, rewinding;
+    struct { int rewindKey, fpsCounterKey, saveStateFlags, loadStateFlags;
+        bool fastForward, rewinding, muteOnRewind, fpsCounterEnabled; } runtime; };
+static bool paused, rewinding, mutedByRewind;
+static int audioSettingsUpdates;
 static bool active = true;
 static int saved, loaded, screenshots, resets, failFullscreen, fullscreenCalls, saveCalls, loadCalls;
 static bool mCoreThreadIsActive(struct mCoreThread* c) { (void)c; return active; }
@@ -56,6 +61,10 @@ static void mCoreThreadTogglePause(struct mCoreThread* c) { (void)c; paused = !p
 static void mCoreThreadReset(struct mCoreThread* c) { (void)c; ++resets; }
 static void _pauseAfterFrame(struct mCoreThread* c) { c->frameCallback = NULL; paused = true; }
 static void mCoreThreadSetRewinding(struct mCoreThread* c, bool b) { (void)c; rewinding = b; }
+static void _mSDLApplyAudioSettings(struct mCoreThread* c, struct mSDLPlayer* p) {
+    (void)c; ++audioSettingsUpdates;
+    mutedByRewind = p->runtime.rewinding && p->runtime.muteOnRewind;
+}
 static void _mSDLSetFastForward(struct mCoreThread* c, struct mSDLPlayer* p, bool b) { (void)c; p->runtime.fastForward = b; }
 static int SDL_SetWindowFullscreen(int w, int f) { (void)w; (void)f; ++fullscreenCalls; return failFullscreen; }
 static void mCoreTakeScreenshot(struct Core* c) { (void)c; ++screenshots; }
@@ -73,8 +82,25 @@ static void key(int code, int mods, int type, int repeat) {
 }
 int main(void) {
     player.runtime.rewindKey = SDLK_F10;
+    player.runtime.fpsCounterKey = SDLK_F8;
     const int locks[] = {0, KMOD_NUM, KMOD_CAPS, KMOD_NUM | KMOD_CAPS};
     for (unsigned i = 0; i < sizeof(locks)/sizeof(*locks); ++i) {
+        player.runtime.fpsCounterEnabled = false;
+        key(SDLK_F8, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(player.runtime.fpsCounterEnabled);
+        key(SDLK_F8, KMOD_CTRL | locks[i], SDL_KEYDOWN, 1);
+        assert(player.runtime.fpsCounterEnabled); // no repeat toggling
+        key(SDLK_F8, KMOD_CTRL | locks[i], SDL_KEYUP, 0);
+        key(SDLK_F8, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(!player.runtime.fpsCounterEnabled);
+        key(SDLK_F8, KMOD_CTRL | KMOD_SHIFT | locks[i], SDL_KEYDOWN, 0);
+        assert(!player.runtime.fpsCounterEnabled); // unrelated modifier is rejected
+        key(SDLK_F8, KMOD_CTRL | KMOD_SHIFT | locks[i], SDL_KEYUP, 0);
+        player.runtime.fpsCounterKey = SDLK_F7; // the configured key is honored
+        key(SDLK_F7, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(player.runtime.fpsCounterEnabled);
+        key(SDLK_F7, KMOD_CTRL | locks[i], SDL_KEYUP, 0);
+        player.runtime.fpsCounterKey = SDLK_F8;
         key(SDLK_f, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
         assert(player.fullscreen);
         key(SDLK_f, KMOD_CTRL | locks[i], SDL_KEYDOWN, 1);
@@ -129,8 +155,17 @@ int main(void) {
     key(SDLK_TAB, 0, SDL_KEYDOWN, 0); assert(player.runtime.fastForward);
     key(SDLK_TAB, 0, SDL_KEYDOWN, 1); assert(player.runtime.fastForward);
     key(SDLK_TAB, 0, SDL_KEYUP, 0); assert(!player.runtime.fastForward);
-    key(SDLK_F10, 0, SDL_KEYDOWN, 0); assert(rewinding);
-    key(SDLK_F10, 0, SDL_KEYUP, 0); assert(!rewinding);
+    int audioUpdates = audioSettingsUpdates;
+    key(SDLK_F10, 0, SDL_KEYDOWN, 0); assert(rewinding && player.runtime.rewinding);
+    key(SDLK_F10, 0, SDL_KEYDOWN, 1); assert(audioSettingsUpdates == audioUpdates);
+    key(SDLK_F10, 0, SDL_KEYUP, 0); assert(!rewinding && !player.runtime.rewinding);
+    assert(audioSettingsUpdates == audioUpdates && !mutedByRewind); // disabled by default
+    player.runtime.muteOnRewind = true;
+    key(SDLK_F10, 0, SDL_KEYDOWN, 0); assert(rewinding && mutedByRewind);
+    key(SDLK_F10, 0, SDL_KEYDOWN, 1); assert(audioSettingsUpdates == audioUpdates + 1);
+    key(SDLK_F10, 0, SDL_KEYUP, 0); assert(!rewinding && !mutedByRewind);
+    assert(audioSettingsUpdates == audioUpdates + 2);
+    player.runtime.muteOnRewind = false;
     key(SDLK_BACKSLASH, 0, SDL_KEYDOWN, 0);
     assert(thread.frameCallback);
     thread.frameCallback(&thread); assert(paused);
@@ -138,12 +173,12 @@ int main(void) {
     key(SDLK_F12, 0, SDL_KEYDOWN, 0);
     key(SDLK_F12, 0, SDL_KEYDOWN, 1); assert(screenshots == 1);
     key(SDLK_r, KMOD_CTRL, SDL_KEYDOWN, 0); assert(resets == 1);
-    puts("SDL2 shortcut dispatch PASS (lock modifiers, holds, repeat, pause/step, fullscreen failure, states, Alt+F4, queued keys after close)");
+    puts("SDL2 shortcut dispatch PASS (FPS toggle, rewind mute, lock modifiers, holds, repeat, pause/step, fullscreen failure, states, Alt+F4, queued keys after close)");
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
     cfile = Path(directory) / 'shortcuts.c'
     binary = Path(directory) / 'shortcuts'
-    cfile.write_text(preamble + enum + handler + tests)
+    cfile.write_text(preamble + enum + rewind_setter + handler + tests)
     subprocess.run([os.environ.get('CC', 'cc'), '-std=c99', '-Wall', '-Wextra', '-Werror', str(cfile), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

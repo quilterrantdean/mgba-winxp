@@ -93,8 +93,13 @@ perder o foco/minimizar. O INI distribuído ativa `lockAspectRatio=1` e
 O backend OpenGL/GLES do mGBA está desativado. O SDL 2.0.22 é compilado
 com DirectX/renderer D3D e XInput; OpenGL, GLES e Vulkan do SDL estão
 desligados, bem como WASAPI, HIDAPI e Windows Gaming Input. O áudio
-força DirectSound via hint SDL quando `SDL_AUDIODRIVER` não está
-definido no ambiente.
+força o backend DirectSound via hint SDL quando `SDL_AUDIODRIVER` não está
+definido no ambiente, e abre o dispositivo de reprodução padrão do Windows.
+Se esse dispositivo padrão for a Audigy, o PCM estéreo chega à placa por
+DirectSound. A placa não executa a emulação nem o resampling: o core e o
+resampler sinc (16 amostras por canal) continuam a consumir CPU. Com
+`logLevel=15`, o log INFO mostra o backend/formato de áudio negociado e o nome
+(flags) do renderer escolhido, útil para confirmar se houve fallback para software.
 
 Não há opção no `config.ini` para escolher Direct3D/OpenGL/software:
 o frontend usa `SDL_CreateRenderer` com seleção automática e fallbacks
@@ -119,12 +124,15 @@ verifica a compilação, mas o comportamento dos drivers Direct3D/software ainda
 precisa de confirmação no Prescott/FX 5200.
 
 `fpsCounter=1` (padrão) mostra FPS medido e velocidade face ao ritmo nativo
-(ex.: `59.7 FPS 100%`); usar `fpsCounter=0` para ocultar. Em janela, os valores
-aparecem na barra de título; em fullscreen, no canto físico superior esquerdo
-do ecrã, usando as barras pretas quando houver espaço e podendo sobrepor
-ligeiramente a imagem. A leitura usa os frames emulados (também acompanha
-fast-forward), atualiza a cada 500 ms e não acrescenta uma cópia de overlay
-por frame em modo janela. `fpsTarget` continua a ser apenas o alvo de sincronização.
+(ex.: `59.7 FPS 100%`); usar `fpsCounter=0` para ocultar. **Ctrl+F8** alterna
+o indicador durante a sessão; `fpsCounterKey=F8` muda a tecla (nome SDL, Ctrl
+continua a ser necessário). Em janela, os valores aparecem na barra de título;
+em fullscreen, no canto físico superior esquerdo do ecrã, usando as barras
+pretas quando houver espaço e podendo sobrepor ligeiramente a imagem. A leitura
+usa os frames emulados (também acompanha fast-forward), atualiza a cada 500 ms
+e não acrescenta uma cópia de overlay por frame em modo janela. `fpsTarget`
+continua a ser apenas o alvo de sincronização. `muteOnRewind=1` silencia o
+áudio enquanto a tecla de rewind estiver premida; por omissão é `0`.
 
 ## Verificação e limitações
 

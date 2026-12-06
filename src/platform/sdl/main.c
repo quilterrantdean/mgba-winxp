@@ -125,10 +125,11 @@ int main(int argc, char** argv) {
 
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "logToStdout", true);
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "fpsCounter", true);
+	mCoreConfigSetDefaultIntValue(&renderer.core->config, "muteOnRewind", false);
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);
-	renderer.showFpsCounter = true;
-	mCoreConfigGetBoolValue(&renderer.core->config, "fpsCounter", &renderer.showFpsCounter);
+	renderer.player.runtime.fpsCounterEnabled = true;
+	mCoreConfigGetBoolValue(&renderer.core->config, "fpsCounter", &renderer.player.runtime.fpsCounterEnabled);
 
 	if (!graphicsOpts.multiplier) {
 		int configuredScale;
@@ -150,6 +151,16 @@ int main(int argc, char** argv) {
 			printf("Warning: Unknown rewindKey '%s'; using Backquote.\n", rewindKey);
 		}
 	}
+	renderer.player.runtime.fpsCounterKey = SDLK_F8;
+	const char* fpsCounterKey = mCoreConfigGetValue(&renderer.core->config, "fpsCounterKey");
+	if (fpsCounterKey) {
+		SDL_Keycode key = SDL_GetKeyFromName(fpsCounterKey);
+		if (key != SDLK_UNKNOWN) {
+			renderer.player.runtime.fpsCounterKey = key;
+		} else {
+			printf("Warning: Unknown fpsCounterKey '%s'; using F8.\n", fpsCounterKey);
+		}
+	}
 	renderer.player.runtime.fastForwardHeldRatio = -1.f;
 	mCoreConfigGetFloatValue(&renderer.core->config, "fastForwardHeldRatio", &renderer.player.runtime.fastForwardHeldRatio);
 	renderer.player.runtime.volume = renderer.core->opts.volume;
@@ -159,6 +170,8 @@ int main(int argc, char** argv) {
 	renderer.player.runtime.fastForwardVolume = -1;
 	mCoreConfigGetIntValue(&renderer.core->config, "fastForwardVolume", &renderer.player.runtime.fastForwardVolume);
 	mCoreConfigGetBoolValue(&renderer.core->config, "fastForwardMute", &renderer.player.runtime.fastForwardMute);
+	renderer.player.runtime.muteOnRewind = false;
+	mCoreConfigGetBoolValue(&renderer.core->config, "muteOnRewind", &renderer.player.runtime.muteOnRewind);
 	renderer.player.runtime.loadStateFlags = SAVESTATE_SCREENSHOT | SAVESTATE_RTC;
 	mCoreConfigGetIntValue(&renderer.core->config, "loadStateExtdata", &renderer.player.runtime.loadStateFlags);
 	renderer.player.runtime.saveStateFlags = SAVESTATE_SAVEDATA | SAVESTATE_SCREENSHOT | SAVESTATE_RTC;

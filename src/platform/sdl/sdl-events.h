@@ -66,6 +66,7 @@ struct mSDLPlayer {
 	int windowUpdated;
 	struct mSDLRuntimeSettings {
 		SDL_Keycode rewindKey;
+		SDL_Keycode fpsCounterKey;
 		float fpsTarget;
 		float fastForwardHeldRatio;
 		int volume;
@@ -74,6 +75,9 @@ struct mSDLPlayer {
 		int saveStateFlags;
 		bool mute;
 		bool fastForwardMute;
+		bool muteOnRewind;
+		bool fpsCounterEnabled;
+		bool rewinding;
 		bool audioSync;
 		bool videoSync;
 		bool pauseOnFocusLost;

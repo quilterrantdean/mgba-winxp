@@ -71,6 +71,12 @@ bool mSDLInitAudio(struct mSDLAudio* context, struct mCoreThread* threadContext)
 #endif
 		return false;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	const char* driver = SDL_GetCurrentAudioDriver();
+	mLOG(SDL_AUDIO, INFO, "Opened SDL audio with %s: %u Hz, %u channels, %u samples",
+		driver ? driver : "unknown driver", (unsigned) context->obtainedSpec.freq,
+		(unsigned) context->obtainedSpec.channels, (unsigned) context->obtainedSpec.samples);
+#endif
 
 	mAudioBufferInit(&context->buffer, context->samples, context->obtainedSpec.channels);
 	mAudioResamplerInit(&context->resampler, mINTERPOLATOR_SINC);

@@ -724,13 +724,25 @@ static void _mSDLApplyAudioSettings(struct mCoreThread* context, struct mSDLPlay
 	context->core->opts.volume = sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardVolume >= 0 ?
 		sdlContext->runtime.fastForwardVolume : sdlContext->runtime.volume;
 	context->core->opts.mute = sdlContext->runtime.mute || sdlContext->runtime.mutedByWindow ||
-		(sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardMute);
+		(sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardMute) ||
+		(sdlContext->runtime.rewinding && sdlContext->runtime.muteOnRewind);
 	context->core->reloadConfigOption(context->core, NULL, NULL);
 	if (!wasPaused) {
 		if (restoreVideoSync) {
 			_mSDLSetVideoSync(&context->impl->sync, true);
 		}
 		mCoreThreadContinue(context);
+	}
+}
+
+static void _mSDLSetRewinding(struct mCoreThread* context, struct mSDLPlayer* sdlContext, bool enable) {
+	if (sdlContext->runtime.rewinding == enable) {
+		return;
+	}
+	sdlContext->runtime.rewinding = enable;
+	mCoreThreadSetRewinding(context, enable);
+	if (sdlContext->runtime.muteOnRewind) {
+		_mSDLApplyAudioSettings(context, sdlContext);
 	}
 }
 
@@ -762,7 +774,8 @@ static void _mSDLSetFastForward(struct mCoreThread* context, struct mSDLPlayer* 
 	context->core->opts.volume = sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardVolume >= 0 ?
 		sdlContext->runtime.fastForwardVolume : sdlContext->runtime.volume;
 	context->core->opts.mute = sdlContext->runtime.mute || sdlContext->runtime.mutedByWindow ||
-		(sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardMute);
+		(sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardMute) ||
+		(sdlContext->runtime.rewinding && sdlContext->runtime.muteOnRewind);
 	context->core->reloadConfigOption(context->core, NULL, NULL);
 	if (!wasPaused) {
 		mCoreThreadContinue(context);
@@ -775,7 +788,7 @@ static void _mSDLUpdateWindowBehavior(struct mCoreThread* context, struct mSDLPl
 		_mSDLSetFastForward(context, sdlContext, false);
 	}
 	if (!sdlContext->runtime.focused || sdlContext->runtime.minimized) {
-		mCoreThreadSetRewinding(context, false);
+		_mSDLSetRewinding(context, sdlContext, false);
 	}
 	bool shouldPause = (!sdlContext->runtime.focused && sdlContext->runtime.pauseOnFocusLost) ||
 		(sdlContext->runtime.minimized && sdlContext->runtime.pauseOnMinimize);
@@ -832,12 +845,22 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 		mCoreThreadContinue(context);
 		return;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	uint16_t shortcutModifiers = modifiers & ~(KMOD_NUM | KMOD_CAPS);
+	if (keycode == sdlContext->runtime.fpsCounterKey &&
+	    (shortcutModifiers & GUI_MOD) && (shortcutModifiers & GUI_MOD) == shortcutModifiers) {
+		if (event->type == SDL_KEYDOWN && !event->repeat) {
+			sdlContext->runtime.fpsCounterEnabled = !sdlContext->runtime.fpsCounterEnabled;
+		}
+		return;
+	}
+#endif
 	if (keycode == SDLK_TAB) {
 		_mSDLSetFastForward(context, sdlContext, event->type == SDL_KEYDOWN);
 		return;
 	}
 	if (keycode == sdlContext->runtime.rewindKey) {
-		mCoreThreadSetRewinding(context, event->type == SDL_KEYDOWN);
+		_mSDLSetRewinding(context, sdlContext, event->type == SDL_KEYDOWN);
 		return;
 	}
 #if SDL_VERSION_ATLEAST(2, 0, 0)

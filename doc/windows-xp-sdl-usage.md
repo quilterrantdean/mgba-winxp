@@ -82,7 +82,7 @@ presentes no modelo são para controladores reconhecidos pelo SDL.
 
 A janela do jogo tem de ter o foco. Ctrl pode ser esquerdo ou direito.
 Num Lock e Caps Lock são ignorados na deteção dos atalhos desde a correção
-atual. Alt/Shift extra não fazem parte de Ctrl+F/P/N/R.
+atual. Alt/Shift extra não fazem parte de Ctrl+F/P/N/R/F8.
 
 | Ação | Tecla | Premir/manter/soltar e efeito |
 |---|---|---|
@@ -90,6 +90,7 @@ atual. Alt/Shift extra não fazem parte de Ctrl+F/P/N/R.
 | Carregar estado | **F1…F9** | Premir uma vez; tem de existir estado nesse slot |
 | Fullscreen | **Ctrl+F** | Premir uma vez alterna janela/ecrã inteiro; repetir para voltar |
 | Pausa / retomar | **Ctrl+P** | Premir uma vez alterna os dois estados |
+| Mostrar/ocultar FPS | **Ctrl+F8** (`fpsCounterKey=F8`) | Alterna durante a sessão; mudar `fpsCounterKey` para reatribuir |
 | Avançar um frame | **Ctrl+N** ou **Backslash (`\`)** | Executa um frame e **fica pausado**; Ctrl+P retoma execução contínua |
 | Fast-forward | **Tab** | **Manter**; **soltar** repõe velocidade/sincronização normais; não é toggle |
 | Rewind | **F10 no INI novo** | **Manter** para recuar pelo histórico; **soltar** termina rewind |
@@ -137,12 +138,14 @@ os botões de jogo ou com os restantes atalhos. Depois de editar, reiniciar.
 |---|---|
 | `fpsTarget=60.0` | Alvo de sincronização do core/áudio; não é a medição exibida |
 | `fpsCounter=1` | Mostra FPS medido e velocidade nativa (ex.: `59.7 FPS 100%`); usar `0` para ocultar. Em janela usa a barra de título, sem cópia de overlay; em fullscreen, o canto do ecrã. Atualiza aproximadamente duas vezes por segundo |
+| `fpsCounterKey=F8` | Ctrl+F8 alterna o OSD durante a sessão; mudar o nome SDL da tecla para reatribuir. F8 sem Ctrl continua a ser o atalho de estado |
 | `audioSync=1` | Espera do core sincronizada com áudio durante execução normal |
 | `videoSync=0` | Espera interna core/apresentação desligada; **não controla o VSync SDL** |
 | `fastForwardHeldRatio=-1` | Tab retira a espera de áudio e de vídeo do core; sem limite de velocidade intencional |
 | `fastForwardHeldRatio=2` | Tab pede 2 vezes o alvo, com sincronização de áudio; não garante que o hardware atinja 2x |
 | `fastForwardVolume=-1` | Mantém volume normal durante Tab; valor >= 0 substitui-o temporariamente |
 | `fastForwardMute=0` | Não silencia especialmente durante Tab; 1 silencia |
+| `muteOnRewind=0` | Não silencia durante rewind; usar `1` para silenciar enquanto F10 (ou a tecla configurada) estiver premida |
 | `rewindEnable=1` | Permite gravar/restaurar histórico em RAM |
 | `rewindBufferCapacity=600` | Até 600 entradas no histórico; não são segundos nem ficheiros de estado |
 | `rewindBufferInterval=1` | Acrescenta uma entrada por frame; com alvo 60, 600 entradas são cerca de 10 segundos de histórico |
@@ -183,10 +186,15 @@ inválidas nem crash. Guardar o log se persistir. Para evitar o defeito nas
 builds antigas enquanto se testa a nova, não usar rewind (`rewindEnable=0`
 e reiniciar); não é necessário alterar os saves para o desativar.
 
-Para diagnosticar velocidade: usar uma cena em movimento, desativar rewind
-temporariamente (`rewindEnable=0`, reiniciar), comparar execução normal com
-Tab mantido. Não avaliar fast-forward estando pausado por frame advance.
-Não alterar simultaneamente muitas opções: guardar uma cópia do INI.
+Para diagnosticar velocidade sem misturar causas: na mesma cena, alternar o
+OSD com **Ctrl+F8** e comparar (se não mudar, o desenho do contador não é a
+causa principal); depois testar `rewindEnable=0` e reiniciar, pois o padrão
+grava histórico em cada frame. Só então comparar execução normal com Tab
+mantido. Não avaliar fast-forward estando pausado por frame advance. O áudio
+usa resampling sinc em CPU; a Audigy recebe o PCM via DirectSound, mas não
+executa a emulação. Para ver o renderer escolhido (e detetar fallback software)
+e o backend/formato de áudio negociado, usar `logLevel=15` e consultar as
+mensagens INFO. Alterar uma opção de cada vez e guardar uma cópia do INI.
 
 ## 6. Saves, estados, screenshots: diferenças e mensagens
 

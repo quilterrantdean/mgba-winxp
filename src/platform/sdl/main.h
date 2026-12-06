@@ -71,7 +71,6 @@ struct mSDLRenderer {
 #endif
 #endif
 
-	bool showFpsCounter;
 	bool lockAspectRatio;
 	bool lockIntegerScaling;
 	bool interframeBlending;
