@@ -59,9 +59,10 @@ struct mSDLRenderer {
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	int fullscreenScale;
 	bool fullscreenScaleSpecified;
-	SDL_Rect fullscreenScaleRect;
-	unsigned fullscreenScaleRectScale;
-	bool useFullscreenScaleRect;
+	SDL_Rect renderRect;
+	bool usePresentationRect;
+	int rendererOutputWidth;
+	int rendererOutputHeight;
 #if !SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_Texture* fpsOverlay;
 	bool fpsOverlayReady;

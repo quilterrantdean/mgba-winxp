@@ -32,6 +32,15 @@ int main(void) {
 	assert(mSDLSWIntegerScaleRect(640, 480, 240, 160, 4, &x, &y, &width, &height) == 2);
 	assert(x == 80 && y == 80 && width == 480 && height == 320);
 
+	/* Fractional aspect-fit geometry supports widescreen screen-space OSDs. */
+	assert(mSDLSWAspectRect(1280, 800, 240, 160, &x, &y, &width, &height));
+	assert(x == 40 && y == 0 && width == 1200 && height == 800);
+	assert(mSDLSWAspectRect(1024, 768, 240, 160, &x, &y, &width, &height));
+	assert(x == 0 && y == 43 && width == 1024 && height == 682);
+	assert(mSDLSWAspectRect(1280, 800, 160, 144, &x, &y, &width, &height));
+	assert(x == 196 && y == 0 && width == 888 && height == 800);
+	assert(!mSDLSWAspectRect(0, 800, 240, 160, &x, &y, &width, &height));
+
 	/* Other core dimensions use the same uniform-fit rule. */
 	assert(mSDLSWIntegerScaleFactor(1024, 768, 160, 144, 0) == 5);
 	assert(mSDLSWIntegerScaleFactor(320, 288, 160, 144, 0) == 2);

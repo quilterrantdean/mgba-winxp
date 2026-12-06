@@ -6,6 +6,9 @@
 #ifndef SDL_SCALING_H
 #define SDL_SCALING_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 /* Return the requested uniform integer scale when it fits, otherwise the
  * largest scale that fits. A zero request means automatic maximum; zero result
  * means even 1x will not fit. The SDL renderer applies the actual scale. */
@@ -38,6 +41,28 @@ static inline unsigned mSDLSWIntegerScaleRect(int outputWidth, int outputHeight,
 	*x = (outputWidth - *width) / 2;
 	*y = (outputHeight - *height) / 2;
 	return scale;
+}
+
+/* Fit the source aspect ratio into the output, with integer pixel dimensions. */
+static inline bool mSDLSWAspectRect(int outputWidth, int outputHeight,
+		int sourceWidth, int sourceHeight, int* x, int* y, int* width, int* height) {
+	if (outputWidth <= 0 || outputHeight <= 0 || sourceWidth <= 0 || sourceHeight <= 0 ||
+	    !x || !y || !width || !height) {
+		return false;
+	}
+	if ((int64_t) outputWidth * sourceHeight <= (int64_t) outputHeight * sourceWidth) {
+		*width = outputWidth;
+		*height = (int) ((int64_t) outputWidth * sourceHeight / sourceWidth);
+	} else {
+		*height = outputHeight;
+		*width = (int) ((int64_t) outputHeight * sourceWidth / sourceHeight);
+	}
+	if (*width <= 0 || *height <= 0) {
+		return false;
+	}
+	*x = (outputWidth - *width) / 2;
+	*y = (outputHeight - *height) / 2;
+	return true;
 }
 
 #endif

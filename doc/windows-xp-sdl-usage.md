@@ -136,7 +136,7 @@ os botões de jogo ou com os restantes atalhos. Depois de editar, reiniciar.
 | Opção em `[ports.sdl]` | Significado efetivo |
 |---|---|
 | `fpsTarget=60.0` | Alvo de sincronização do core/áudio; não é a medição exibida |
-| `fpsCounter=1` | Mostra no canto superior esquerdo o FPS medido e a velocidade face ao ritmo nativo (ex.: `59.7 FPS 100%`); usar `0` para ocultar. Atualiza aproximadamente duas vezes por segundo |
+| `fpsCounter=1` | Mostra FPS medido e velocidade nativa (ex.: `59.7 FPS 100%`); usar `0` para ocultar. Em janela usa a barra de título, sem cópia de overlay; em fullscreen, o canto do ecrã. Atualiza aproximadamente duas vezes por segundo |
 | `audioSync=1` | Espera do core sincronizada com áudio durante execução normal |
 | `videoSync=0` | Espera interna core/apresentação desligada; **não controla o VSync SDL** |
 | `fastForwardHeldRatio=-1` | Tab retira a espera de áudio e de vídeo do core; sem limite de velocidade intencional |

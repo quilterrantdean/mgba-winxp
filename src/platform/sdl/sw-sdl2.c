@@ -69,8 +69,25 @@ static uint8_t mSDLSWOSDGlyphRow(unsigned char glyph, unsigned row) {
 	}
 }
 
+static bool mSDLSWCreateFPSOverlay(struct mSDLRenderer* renderer) {
+	if (renderer->fpsOverlay) {
+		return true;
+	}
+	renderer->fpsOverlay = SDL_CreateTexture(renderer->sdlRenderer, SDL_PIXELFORMAT_ARGB8888,
+		SDL_TEXTUREACCESS_STREAMING, SDL_FPS_OSD_MAX_WIDTH, SDL_FPS_OSD_HEIGHT);
+	if (!renderer->fpsOverlay || SDL_SetTextureBlendMode(renderer->fpsOverlay, SDL_BLENDMODE_BLEND) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not initialize FPS overlay: %s", SDL_GetError());
+		if (renderer->fpsOverlay) {
+			SDL_DestroyTexture(renderer->fpsOverlay);
+			renderer->fpsOverlay = NULL;
+		}
+		return false;
+	}
+	return true;
+}
+
 static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, double speedPercent) {
-	if (!renderer->fpsOverlay) {
+	if (!renderer->showFpsCounter) {
 		return;
 	}
 	if (fps < 0.0) {
@@ -86,6 +103,17 @@ static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, do
 
 	char text[32];
 	snprintf(text, sizeof(text), "%.1f FPS %.0f%%", fps, speedPercent);
+	if (!renderer->player.fullscreen) {
+		char title[96];
+		snprintf(title, sizeof(title), "%s - %s", projectName, text);
+		SDL_SetWindowTitle(renderer->window, title);
+		return;
+	}
+	if (!mSDLSWCreateFPSOverlay(renderer)) {
+		renderer->showFpsCounter = false;
+		return;
+	}
+
 	size_t length = strlen(text);
 	size_t maxLength = (SDL_FPS_OSD_MAX_WIDTH - SDL_FPS_OSD_MARGIN * 2 + 1) / SDL_FPS_OSD_GLYPH_ADVANCE;
 	if (length > maxLength) {
@@ -125,27 +153,19 @@ static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, do
 }
 
 static void mSDLSWDrawFPSOverlay(struct mSDLRenderer* renderer) {
-	if (!renderer->showFpsCounter || !renderer->fpsOverlay || !renderer->fpsOverlayReady) {
+	if (!renderer->showFpsCounter || !renderer->player.fullscreen || !renderer->fpsOverlay || !renderer->fpsOverlayReady) {
 		return;
 	}
 	SDL_Rect source = { 0, 0, renderer->fpsOverlayWidth, renderer->fpsOverlayHeight };
 	SDL_Rect destination = { SDL_FPS_OSD_MARGIN, SDL_FPS_OSD_MARGIN,
 		renderer->fpsOverlayWidth, renderer->fpsOverlayHeight };
-	if (renderer->useFullscreenScaleRect && renderer->fullscreenScaleRectScale > 0) {
-		int scale = (int) renderer->fullscreenScaleRectScale;
-		destination.x = renderer->fullscreenScaleRect.x + SDL_FPS_OSD_MARGIN * scale;
-		destination.y = renderer->fullscreenScaleRect.y + SDL_FPS_OSD_MARGIN * scale;
-		destination.w *= scale;
-		destination.h *= scale;
-	}
 	SDL_RenderCopy(renderer->sdlRenderer, renderer->fpsOverlay, &source, &destination);
 }
 #endif
 
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
-static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
-	renderer->useFullscreenScaleRect = false;
-	renderer->fullscreenScaleRectScale = 0;
+static void mSDLSWUpdatePresentationRect(struct mSDLRenderer* renderer) {
+	renderer->usePresentationRect = false;
 
 	int textureWidth, textureHeight;
 	if (SDL_QueryTexture(renderer->sdlTex, NULL, NULL, &textureWidth, &textureHeight) != 0 ||
@@ -162,61 +182,86 @@ static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
 	if (outputWidth <= 0 || outputHeight <= 0) {
 		return;
 	}
+	renderer->rendererOutputWidth = outputWidth;
+	renderer->rendererOutputHeight = outputHeight;
 
 	bool requestedFullscreenScale = renderer->player.fullscreen && renderer->fullscreenScaleSpecified;
 	unsigned requestedScale = requestedFullscreenScale ? (unsigned) renderer->fullscreenScale : 0;
 	unsigned maximumScale = mSDLSWIntegerScaleFactor(outputWidth, outputHeight, textureWidth, textureHeight, 0);
-	int scaleRectX = 0, scaleRectY = 0, scaleRectWidth = 0, scaleRectHeight = 0;
-	unsigned integerScale = requestedFullscreenScale ?
-		mSDLSWIntegerScaleRect(outputWidth, outputHeight, textureWidth, textureHeight, requestedScale,
-			&scaleRectX, &scaleRectY, &scaleRectWidth, &scaleRectHeight) : maximumScale;
+	int x = 0, y = 0, width = 0, height = 0;
+	bool hasRenderRect = false;
 
-	// An explicit CLI scale is a fixed fullscreen size when it fits. If it is
-	// too large, clamp to the largest integer factor that fits rather than crop.
+	// Explicit CLI scale is a fixed fullscreen size when it fits. If it is too
+	// large, clamp to the maximum integer factor instead of cropping the frame.
 	if (requestedFullscreenScale && maximumScale > 0) {
+		unsigned scale = mSDLSWIntegerScaleRect(outputWidth, outputHeight, textureWidth, textureHeight,
+			requestedScale, &x, &y, &width, &height);
 		if (requestedScale > maximumScale) {
 			mLOG(SDL_EVENTS, WARN, "Requested fullscreen scale %u does not fit; using %u", requestedScale, maximumScale);
 		}
-		if (SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_FALSE) != 0) {
-			mLOG(SDL_EVENTS, WARN, "Could not disable integer scaling for explicit fullscreen scale: %s", SDL_GetError());
-			return;
+		hasRenderRect = scale > 0;
+	} else {
+		if (requestedFullscreenScale) {
+			mLOG(SDL_EVENTS, WARN, "Requested fullscreen scale %u does not fit at 1x; using proportional downscale", requestedScale);
 		}
-		if (SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0) != 0) {
-			mLOG(SDL_EVENTS, WARN, "Could not disable logical scaling for explicit fullscreen scale: %s", SDL_GetError());
-			return;
+		bool preserveAspect = renderer->lockAspectRatio || renderer->lockIntegerScaling || requestedFullscreenScale;
+		if (preserveAspect && !requestedFullscreenScale && renderer->lockIntegerScaling && maximumScale > 0) {
+			unsigned scale = mSDLSWIntegerScaleRect(outputWidth, outputHeight, textureWidth, textureHeight,
+				0, &x, &y, &width, &height);
+			hasRenderRect = scale > 0;
+		} else if (preserveAspect) {
+			hasRenderRect = mSDLSWAspectRect(outputWidth, outputHeight, textureWidth, textureHeight,
+				&x, &y, &width, &height);
 		}
-		renderer->fullscreenScaleRect.x = scaleRectX;
-		renderer->fullscreenScaleRect.y = scaleRectY;
-		renderer->fullscreenScaleRect.w = scaleRectWidth;
-		renderer->fullscreenScaleRect.h = scaleRectHeight;
-		renderer->fullscreenScaleRectScale = integerScale;
-		renderer->useFullscreenScaleRect = true;
-		return;
 	}
 
-	if (requestedFullscreenScale) {
-		mLOG(SDL_EVENTS, WARN, "Requested fullscreen scale %u does not fit at 1x; using proportional downscale", requestedScale);
+	if (hasRenderRect) {
+		renderer->renderRect.x = x;
+		renderer->renderRect.y = y;
+		renderer->renderRect.w = width;
+		renderer->renderRect.h = height;
+		renderer->usePresentationRect = true;
 	}
-	bool useLogicalSize = renderer->lockAspectRatio || renderer->lockIntegerScaling || requestedFullscreenScale;
-	bool useIntegerScale = !requestedFullscreenScale && renderer->lockIntegerScaling && integerScale > 0;
 
-	// Integer scaling requires a logical size. Turn it off before changing or
-	// disabling the logical viewport; if less than 1x fits, SDL proportionally
-	// downscales to keep the complete frame visible.
+	// Use explicit output-pixel destinations so screen-space OSD placement does
+	// not inherit SDL's logical-size viewport or integer scale.
 	if (SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_FALSE) != 0) {
 		mLOG(SDL_EVENTS, WARN, "Could not disable integer scaling: %s", SDL_GetError());
-		SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0);
+		renderer->usePresentationRect = false;
 		return;
 	}
-	if (SDL_RenderSetLogicalSize(renderer->sdlRenderer,
-			useLogicalSize ? textureWidth : 0,
-			useLogicalSize ? textureHeight : 0) != 0) {
-		mLOG(SDL_EVENTS, WARN, "Could not set software renderer logical size: %s", SDL_GetError());
-		SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0);
+	if (SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not disable logical scaling: %s", SDL_GetError());
+		renderer->usePresentationRect = false;
+	}
+}
+
+/* The frame copy covers the presentation rect; only touch letterbox pixels,
+ * not the entire output surface, on each frame. */
+static void mSDLSWFillPresentationBars(struct mSDLRenderer* renderer) {
+	if (!renderer->usePresentationRect) {
 		return;
 	}
-	if (useIntegerScale && SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_TRUE) != 0) {
-		mLOG(SDL_EVENTS, WARN, "Could not enable integer scaling: %s", SDL_GetError());
+	SDL_Rect bars[4];
+	int count = 0;
+	int right = renderer->renderRect.x + renderer->renderRect.w;
+	int bottom = renderer->renderRect.y + renderer->renderRect.h;
+	if (renderer->renderRect.y > 0) {
+		bars[count++] = (SDL_Rect) { 0, 0, renderer->rendererOutputWidth, renderer->renderRect.y };
+	}
+	if (bottom < renderer->rendererOutputHeight) {
+		bars[count++] = (SDL_Rect) { 0, bottom, renderer->rendererOutputWidth, renderer->rendererOutputHeight - bottom };
+	}
+	if (renderer->renderRect.x > 0) {
+		bars[count++] = (SDL_Rect) { 0, renderer->renderRect.y, renderer->renderRect.x, renderer->renderRect.h };
+	}
+	if (right < renderer->rendererOutputWidth) {
+		bars[count++] = (SDL_Rect) { right, renderer->renderRect.y,
+			renderer->rendererOutputWidth - right, renderer->renderRect.h };
+	}
+	if (count > 0 && SDL_RenderFillRects(renderer->sdlRenderer, bars, count) != 0) {
+		// Preserve correct borders if a driver rejects rectangle fills.
+		SDL_RenderClear(renderer->sdlRenderer);
 	}
 }
 #endif
@@ -267,23 +312,14 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	if (!renderer->sdlTex) {
 		return false;
 	}
+	SDL_SetRenderDrawColor(renderer->sdlRenderer, 0, 0, 0, 255);
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
-	if (renderer->showFpsCounter) {
-		renderer->fpsOverlay = SDL_CreateTexture(renderer->sdlRenderer, SDL_PIXELFORMAT_ARGB8888,
-			SDL_TEXTUREACCESS_STREAMING, SDL_FPS_OSD_MAX_WIDTH, SDL_FPS_OSD_HEIGHT);
-		if (!renderer->fpsOverlay || SDL_SetTextureBlendMode(renderer->fpsOverlay, SDL_BLENDMODE_BLEND) != 0) {
-			mLOG(SDL_EVENTS, WARN, "Could not initialize FPS overlay: %s", SDL_GetError());
-			if (renderer->fpsOverlay) {
-				SDL_DestroyTexture(renderer->fpsOverlay);
-				renderer->fpsOverlay = NULL;
-			}
-			renderer->showFpsCounter = false;
-		}
+	if (renderer->showFpsCounter && renderer->player.fullscreen && !mSDLSWCreateFPSOverlay(renderer)) {
+		renderer->showFpsCounter = false;
 	}
 #endif
-	SDL_SetRenderDrawColor(renderer->sdlRenderer, 0, 0, 0, 255);
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
-	mSDLSWUpdateLogicalSize(renderer);
+	mSDLSWUpdatePresentationRect(renderer);
 #endif
 	int stride;
 #if SDL_VERSION_ATLEAST(3, 0, 0)
@@ -329,7 +365,7 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 		if (renderer->player.windowUpdated) {
 			renderer->player.windowUpdated = 0;
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
-			mSDLSWUpdateLogicalSize(renderer);
+			mSDLSWUpdatePresentationRect(renderer);
 #endif
 		}
 
@@ -368,9 +404,11 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 
 		if (mCoreSyncWaitFrameStart(&context->impl->sync)) {
 			SDL_UnlockTexture(renderer->sdlTex);
-			SDL_RenderClear(renderer->sdlRenderer);
+#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
+			mSDLSWFillPresentationBars(renderer);
+#endif
 			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex, 0,
-				renderer->useFullscreenScaleRect ? &renderer->fullscreenScaleRect : 0);
+				renderer->usePresentationRect ? &renderer->renderRect : 0);
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 			mSDLSWDrawFPSOverlay(renderer);
 #endif

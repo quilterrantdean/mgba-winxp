@@ -217,10 +217,12 @@ Para recolher dados com o Dr. Watson no XP:
   mantém o máximo automático. `videoScale` do INI continua a afetar só a janela.
   Quando nem 1× cabe, mantém-se o fallback fracionário já acordado.
 - Pedido posterior: OSD SDL com FPS real e percentagem da velocidade nativa,
-  ativável por `fpsCounter` na configuração. Usa o frame counter do core (não
-  apenas as apresentações), amostragem a cada 500 ms e é mostrado no canto
-  superior esquerdo; `fpsCounter=1` no INI fornecido, `0` para ocultar.
-  `scripts/test-sdl-osd.py` verifica a conversão para FPS/%; testes locais de
-  OSD, scaling, atalhos e rewind passaram. A CI XP `47673147231` para `81aea00`
-  passou com build SDL2 2.0.22, verificação PE/imports e publicação do pacote.
-  Resta validar visualmente no Windows XP/Prescott.
+  configurável via `fpsCounter`. Usa o frame counter do core (não apenas as
+  apresentações) e atualiza a cada 500 ms. O utilizador reportou possível
+  impacto no CPU e pediu title bar em janela e posição de canto em fullscreen.
+  Alteração em curso: title bar sem extra draw em janela; fullscreen em
+  coordenadas físicas do ecrã, usando barras pretas quando disponíveis. O OSD
+  continua ligado por omissão (`fpsCounter=1`) mas pode ser desligado. O custo
+  maior encontrado era limpar a saída inteira a cada frame; a revisão substitui
+  isso por preencher apenas as barras de letterbox. Ainda falta CI e validação
+  visual no Windows XP/Prescott.

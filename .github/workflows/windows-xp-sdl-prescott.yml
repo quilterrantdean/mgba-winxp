@@ -402,9 +402,10 @@ jobs:
           --scale X to request a fullscreen integer factor; requests larger
           than the output are clamped to fit. If 1x does not fit, it falls back
           to proportional fractional downscaling. Output size is queried
-          dynamically; no desktop resolution is hardcoded. An FPS/speed OSD
-          appears in the top-left by default (for example, `59.7 FPS 100%`)
-          and can be disabled with `fpsCounter=0` in config.ini.
+          dynamically; no desktop resolution is hardcoded. The FPS/speed display
+          is on by default and can be disabled with `fpsCounter=0` in config.ini.
+          Windowed mode uses the title bar; fullscreen uses the screen corner
+          (for example, `59.7 FPS 100%`), avoiding an extra draw in windowed mode.
 
           Audio uses DirectSound when no SDL_AUDIODRIVER hint is set.
           FFmpeg, Lua scripting, Discord RPC and the debugger are omitted.
