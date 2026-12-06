@@ -41,7 +41,7 @@ jobs:
       - name: Test SDL2 fullscreen cursor auto-hide
         run: python3 scripts/test-sdl-cursor.py
 
-      - name: Test SDL2 renderer preference and fallback
+      - name: Test SDL2 renderer selection, VSync and fallback
         run: python3 scripts/test-sdl-renderer.py
 
       - name: Test SDL scaling policy
@@ -398,14 +398,16 @@ jobs:
           statically linked, so no extra DLLs are needed beyond Windows
           system DLLs.
 
-          Video: SDL tries an accelerated Direct3D renderer first (with
-          vsync, then without) and falls back to software rendering, so an
-          OpenGL-capable GPU is not required. There is no config.ini option
-          to choose the renderer; videoSync is mGBA's internal frame sync,
-          not the renderer's vsync. By default, the SDL2 renderer preserves
-          the frame aspect ratio and uses the largest integer scale for both
-          axes, centered with black bars as needed. Pass -1 through -8 or
-          --scale X to request a fullscreen integer factor; requests larger
+          Video: SDL normally selects accelerated Direct3D (with presentation
+          VSync, then without) and falls back to software rendering, so an
+          OpenGL-capable GPU is not required. In config.ini, sdlRenderer=auto
+          (default), direct3d or software selects the renderer; sdlVSync=1
+          (default) requests presentation VSync on accelerated renderers, and
+          sdlVSync=0 skips that request for testing. This is independent of
+          videoSync, mGBA's internal frame sync. By default, the SDL2 renderer
+          preserves the frame aspect ratio and uses the largest integer scale
+          for both axes, centered with black bars as needed. Pass -1 through -8
+          or --scale X to request a fullscreen integer factor; requests larger
           than the output are clamped to fit. If 1x does not fit, it falls back
           to proportional fractional downscaling. Output size is queried
           dynamically; no desktop resolution is hardcoded. The FPS/speed display

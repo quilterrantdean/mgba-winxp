@@ -54,6 +54,8 @@ struct mSDLRenderer {
 	SDL_Renderer* sdlRenderer;
 #if !SDL_VERSION_ATLEAST(3, 0, 0)
 	enum mSDLRendererPreference sdlRendererPreference;
+	bool sdlVSyncEnabled;
+	bool sdlVSyncActive;
 #endif
 #if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_GLContext glCtx;

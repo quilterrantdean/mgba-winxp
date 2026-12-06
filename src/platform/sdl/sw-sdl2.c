@@ -287,11 +287,21 @@ static int _mSDLSWFindRendererDriver(enum mSDLRendererPreference preference) {
 }
 
 static SDL_Renderer* _mSDLSWCreateRenderer(struct mSDLRenderer* renderer) {
+	renderer->sdlVSyncActive = false;
 	if (renderer->sdlRendererPreference == mSDL_RENDERER_PREFERENCE_AUTO) {
-		SDL_Renderer* sdlRenderer = SDL_CreateRenderer(renderer->window, -1,
-			SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+		SDL_Renderer* sdlRenderer = NULL;
+		if (renderer->sdlVSyncEnabled) {
+			sdlRenderer = SDL_CreateRenderer(renderer->window, -1,
+				SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+			if (sdlRenderer) {
+				renderer->sdlVSyncActive = true;
+			} else {
+				mLOG(SDL_EVENTS, WARN, "SDL auto renderer failed with VSync: %s; retrying without VSync",
+					SDL_GetError());
+			}
+		}
 		if (!sdlRenderer) {
-			// Some XP-era drivers accelerate rendering but lack vsync support.
+			// Some XP-era drivers accelerate rendering but lack VSync support.
 			sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_ACCELERATED);
 		}
 		if (!sdlRenderer) {
@@ -316,13 +326,19 @@ static SDL_Renderer* _mSDLSWCreateRenderer(struct mSDLRenderer* renderer) {
 		return NULL;
 	}
 
-	SDL_Renderer* sdlRenderer;
+	SDL_Renderer* sdlRenderer = NULL;
 	if (renderer->sdlRendererPreference == mSDL_RENDERER_PREFERENCE_DIRECT3D) {
-		sdlRenderer = SDL_CreateRenderer(renderer->window, driver,
-			SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+		if (renderer->sdlVSyncEnabled) {
+			sdlRenderer = SDL_CreateRenderer(renderer->window, driver,
+				SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+			if (sdlRenderer) {
+				renderer->sdlVSyncActive = true;
+			} else {
+				mLOG(SDL_EVENTS, WARN, "SDL renderer '%s' failed with VSync: %s; retrying without VSync",
+					name, SDL_GetError());
+			}
+		}
 		if (!sdlRenderer) {
-			mLOG(SDL_EVENTS, WARN, "SDL renderer '%s' failed with VSync: %s; retrying without VSync",
-				name, SDL_GetError());
 			sdlRenderer = SDL_CreateRenderer(renderer->window, driver, SDL_RENDERER_ACCELERATED);
 		}
 	} else {
@@ -361,8 +377,9 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	SDL_RendererInfo rendererInfo;
 	if (SDL_GetRendererInfo(renderer->sdlRenderer, &rendererInfo) == 0) {
-		mLOG(SDL_EVENTS, INFO, "Using SDL video renderer %s (flags 0x%X)",
-			rendererInfo.name ? rendererInfo.name : "unknown", (unsigned) rendererInfo.flags);
+		mLOG(SDL_EVENTS, INFO, "Using SDL video renderer %s (flags 0x%X; presentation VSync %s)",
+			rendererInfo.name ? rendererInfo.name : "unknown", (unsigned) rendererInfo.flags,
+			renderer->sdlVSyncActive ? "on" : "off");
 	}
 #endif
 #endif
@@ -424,7 +441,8 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 #endif
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_RendererInfo rendererInfo;
-	bool restoreVSync = SDL_GetRendererInfo(renderer->sdlRenderer, &rendererInfo) == 0 &&
+	bool restoreVSync = renderer->sdlVSyncActive &&
+		SDL_GetRendererInfo(renderer->sdlRenderer, &rendererInfo) == 0 &&
 		(rendererInfo.flags & SDL_RENDERER_PRESENTVSYNC);
 #endif
 
@@ -476,8 +494,12 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 				mLOG(SDL_EVENTS, WARN, "Could not change presentation VSync: %s", SDL_GetError());
 			}
 #elif SDL_VERSION_ATLEAST(2, 0, 18)
-			if (restoreVSync && SDL_RenderSetVSync(renderer->sdlRenderer, !fastForward) != 0) {
-				mLOG(SDL_EVENTS, WARN, "Could not change presentation VSync: %s", SDL_GetError());
+			if (restoreVSync) {
+				if (SDL_RenderSetVSync(renderer->sdlRenderer, !fastForward) != 0) {
+					mLOG(SDL_EVENTS, WARN, "Could not change presentation VSync: %s", SDL_GetError());
+				} else {
+					renderer->sdlVSyncActive = !fastForward;
+				}
 			}
 #endif
 		}

@@ -145,9 +145,10 @@ os botões de jogo ou com os restantes atalhos. Depois de editar, reiniciar.
 | `fpsCounter=1` | Mostra FPS medido e velocidade nativa (ex.: `59.7 FPS 100%`); usar `0` para ocultar. Em janela usa a barra de título, sem cópia de overlay; em fullscreen, o canto do ecrã. Atualiza aproximadamente duas vezes por segundo |
 | `fpsCounterKey=F8` | Ctrl+F8 alterna o OSD durante a sessão; mudar o nome SDL da tecla para reatribuir. F8 sem Ctrl continua a ser o atalho de estado |
 | `cursorHideDelay=2` | Em fullscreen, oculta o cursor após este número de segundos sem atividade; movimento/clique/roda mostram-no. `0` desativa |
-| `sdlRenderer=auto` | `auto` usa a ordem acelerado+VSync → acelerado → software; `direct3d` força Direct3D; `software` força software. Renderer forçado indisponível gera erro, sem fallback para outro renderer |
+| `sdlRenderer=auto` | `auto` usa acelerado+VSync → acelerado → software; `direct3d` força Direct3D; `software` força software. Renderer forçado indisponível gera erro, sem fallback |
+| `sdlVSync=1` | Pede VSync de apresentação SDL nos renderers acelerados; `0` inicia sem VSync. Independente de `videoSync`; fallback software não usa VSync |
 | `audioSync=1` | Espera do core sincronizada com áudio durante execução normal |
-| `videoSync=0` | Espera interna core/apresentação desligada; **não controla o VSync SDL** |
+| `videoSync=0` | Espera interna do core baseada no ritmo dos frames desligada; **não controla o VSync SDL** |
 | `fastForwardHeldRatio=-1` | Tab retira a espera de áudio e de vídeo do core; sem limite de velocidade intencional |
 | `fastForwardHeldRatio=2` | Tab pede 2 vezes o alvo, com sincronização de áudio; não garante que o hardware atinja 2x |
 | `fastForwardVolume=-1` | Mantém volume normal durante Tab; valor >= 0 substitui-o temporariamente |
@@ -162,13 +163,15 @@ A aceleração depende do trabalho que CPU/renderer conseguem fazer. Tab não
 faz o Prescott tornar-se mais rápido se já estiver no limite. Rewind tem
 custo de CPU/memória, particularmente relevante nesta máquina.
 
-`[ports.sdl] sdlRenderer=auto` mantém a escolha atual: SDL tenta aceleração com
-VSync, aceleração sem VSync e software. `direct3d` seleciona o driver Direct3D
-por nome (com uma segunda tentativa sem VSync, mas sem mudar de driver); se não
-existir/falhar, o arranque falha em vez de cair para software. `software` força
-o driver SDL software. O valor tem de ser minúsculo; um valor desconhecido avisa
-e usa `auto`. OpenGL não está compilado nesta build XP, por isso não pode ser
-forçado pelo INI.
+`[ports.sdl] sdlRenderer=auto` tenta aceleração com VSync, aceleração sem VSync
+e depois software. `sdlVSync=1` (padrão) mantém essa tentativa; `sdlVSync=0`
+pula diretamente para aceleração sem VSync. Em `direct3d`, a preferência forçada
+faz a mesma tentativa com/sem VSync, mas não muda de driver; se falhar, o arranque
+falha em vez de cair para software. `software` força o renderer SDL software e
+não usa VSync de apresentação. `sdlVSync` é independente de `videoSync`, que
+controla a espera interna do core. `auto`, `direct3d` e `software` têm de ser
+minúsculos; valor desconhecido em `sdlRenderer` avisa e usa `auto`. OpenGL não
+está compilado nesta build XP.
 
 Ao entrar/sair de Tab, o backend SDL2 tenta desativar/restaurar o VSync de
 apresentação **se foi originalmente ativado**. É independente de `videoSync`.
@@ -310,6 +313,7 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `sgb.borders=1` | Bordas Super Game Boy quando aplicáveis; não é controlo de proporção do renderer SDL |
 | `fullscreen=0` | Estado inicial da janela; Ctrl+F altera só a sessão |
 | `sdlRenderer=auto` | `auto`, `direct3d` ou `software`; a seleção forçada não tenta outro renderer se falhar |
+| `sdlVSync=1` | Pede VSync SDL nos renderers acelerados; `0` desativa-o sem alterar `videoSync` |
 | `cursorHideDelay=2` | Segundos sem atividade do rato até ocultar o cursor em fullscreen; `0` desativa; movimento/clique/roda reexibem-no |
 | `videoScale=1` | Multiplicador inicial 1–16, se não sobreposto pelo multiplicador da linha de comandos; não define escala fullscreen |
 | `lockAspectRatio=1` | Preserva a proporção nativa do frame; ajusta e centra a imagem com barras pretas se necessário |

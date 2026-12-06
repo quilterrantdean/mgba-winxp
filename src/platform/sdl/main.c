@@ -133,10 +133,13 @@ int main(int argc, char** argv) {
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "cursorHideDelay", 2);
 	mCoreConfigSetDefaultValue(&renderer.core->config, "sdlRenderer", "auto");
+	mCoreConfigSetDefaultIntValue(&renderer.core->config, "sdlVSync", true);
 #endif
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	renderer.sdlVSyncEnabled = true;
+	mCoreConfigGetBoolValue(&renderer.core->config, "sdlVSync", &renderer.sdlVSyncEnabled);
 	renderer.sdlRendererPreference = mSDL_RENDERER_PREFERENCE_AUTO;
 	const char* sdlRenderer = mCoreConfigGetValue(&renderer.core->config, "sdlRenderer");
 	if (sdlRenderer) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test SDL2 renderer selection and forced-driver fallback rules.
+"""Test SDL2 renderer selection, VSync policy and forced-driver fallback rules.
 
 The production selection helpers are compiled with stub SDL driver APIs. This
 checks policy and failures, not a real Direct3D/software driver or XP runtime.
@@ -16,10 +16,11 @@ end = source.index('\n#endif\n\nvoid mSDLSWCreate', start)
 helpers = source[start:end]
 
 main_source = (root / 'src/platform/sdl/main.c').read_text()
-for value in ('"auto"', '"direct3d"', '"software"'):
+for value in ('"auto"', '"direct3d"', '"software"', '"sdlVSync"'):
     assert value in main_source
 config = (root / 'res/mgba-sdl-config.ini').read_text()
 assert 'sdlRenderer=auto' in config
+assert 'sdlVSync=1' in config
 
 preamble = r'''
 #include <assert.h>
@@ -45,6 +46,8 @@ typedef struct SDL_RendererInfo SDL_RendererInfo;
 struct mSDLRenderer {
     struct SDL_Window* window;
     enum mSDLRendererPreference sdlRendererPreference;
+    bool sdlVSyncEnabled;
+    bool sdlVSyncActive;
 };
 static const char* driverNames[4];
 static int driverCount;
@@ -95,7 +98,9 @@ int main(void) {
     struct mSDLRenderer renderer = { .window = &window };
     SDL_Renderer* selected;
 
-    // Auto retains the original preference/fallback sequence.
+    renderer.sdlVSyncEnabled = true;
+
+    // Auto retains the original preference/fallback sequence when VSync is enabled.
     renderer.sdlRendererPreference = mSDL_RENDERER_PREFERENCE_AUTO;
     driverNames[0] = "direct3d";
     driverNames[1] = "software";
@@ -109,6 +114,24 @@ int main(void) {
     assert(createCalls[0].flags == (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC));
     assert(createCalls[1].driver == -1 && createCalls[1].flags == SDL_RENDERER_ACCELERATED);
     assert(createCalls[2].driver == -1 && createCalls[2].flags == SDL_RENDERER_SOFTWARE);
+    assert(!renderer.sdlVSyncActive);
+
+    // VSync enabled uses the SDL presentation flag and records the active state.
+    resetCalls();
+    selected = _mSDLSWCreateRenderer(&renderer);
+    assert(selected && numCreateCalls == 1);
+    assert(createCalls[0].flags == (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC));
+    assert(renderer.sdlVSyncActive);
+
+    // Disabling SDL VSync skips that attempt while keeping accelerated selection.
+    renderer.sdlVSyncEnabled = false;
+    resetCalls();
+    selected = _mSDLSWCreateRenderer(&renderer);
+    assert(selected && numCreateCalls == 1);
+    assert(createCalls[0].flags == SDL_RENDERER_ACCELERATED);
+    assert(!renderer.sdlVSyncActive);
+
+    renderer.sdlVSyncEnabled = true;
 
     // Force Direct3D: retry without VSync on that driver, never software.
     renderer.sdlRendererPreference = mSDL_RENDERER_PREFERENCE_DIRECT3D;
@@ -119,6 +142,16 @@ int main(void) {
     assert(createCalls[0].driver == 0);
     assert(createCalls[0].flags == (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC));
     assert(createCalls[1].driver == 0 && createCalls[1].flags == SDL_RENDERER_ACCELERATED);
+    assert(!renderer.sdlVSyncActive);
+
+    // Forced Direct3D with VSync disabled creates the same driver directly without the flag.
+    renderer.sdlVSyncEnabled = false;
+    resetCalls();
+    selected = _mSDLSWCreateRenderer(&renderer);
+    assert(selected && numCreateCalls == 1);
+    assert(createCalls[0].driver == 0 && createCalls[0].flags == SDL_RENDERER_ACCELERATED);
+    assert(!renderer.sdlVSyncActive);
+    renderer.sdlVSyncEnabled = true;
 
     // The preference also recognizes Direct3D 11 on SDL builds that provide it.
     driverNames[0] = "software";
@@ -158,7 +191,7 @@ int main(void) {
     selected = _mSDLSWCreateRenderer(&renderer);
     assert(!selected && numCreateCalls == 0 && lastLog[0]);
 
-    puts("SDL2 renderer preference and fallback tests passed");
+    puts("SDL2 renderer preference, VSync and fallback tests passed");
     return 0;
 }
 '''
