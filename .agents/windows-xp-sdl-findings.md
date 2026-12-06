@@ -244,3 +244,9 @@ Para recolher dados com o Dr. Watson no XP:
   As mensagens INFO estão em `src/platform/sdl/sw-sdl2.c` (renderer) e
   `src/platform/sdl/sdl-audio.c` (áudio). Logger agora fecha o VFile ao sair e
   avisa na consola se não conseguir abrir o ficheiro.
+- Follow-up aprovado: `sdlRenderer=auto|direct3d|software`. Auto preserva a
+  prioridade acelerado+VSync → acelerado → software; `direct3d` usa o driver
+  SDL D3D (sem VSync como fallback apenas de apresentação, sem trocar backend),
+  `software` seleciona o renderer SDL software. Seleção forçada falhada aborta
+  a criação do renderer. OpenGL continua indisponível na build XP: mGBA e SDL
+  foram compilados sem esse backend. O log INFO confirma o driver real.

@@ -36,8 +36,9 @@ Ctrl+N ou Backslash avança um frame e pausa. F11 não tem ação nesta build.
   esticada à janela, sem lock de proporção nem escala inteira. A decisão
   foi adiar a alteração para uma sessão seguinte e teste no hardware real;
   esta política foi revista na continuação posterior descrita abaixo.
-- **Renderer automático, sem opção no INI:** tenta Direct3D acelerado
-  com VSync, depois acelerado sem VSync, depois software.
+- **Renderer SDL:** `sdlRenderer=auto` (padrão) tenta aceleração com VSync,
+  depois sem VSync e depois software. `direct3d` ou `software` podem ser
+  forçados no INI; a seleção forçada falha sem trocar para outro backend.
 - **Nome:** executável `mgba-sdl.exe`; artefacto
   `mgba-sdl-windows-xp-i686-prescott`.
 - **Um só workflow XP**, limitado inicialmente por `push` à branch de origem
@@ -105,12 +106,16 @@ ficheiro, ativar ambos `logLevel=15` e `logToFile=1` e indicar em `logFile` um
 caminho absoluto gravável. Os pontos de emissão são `sw-sdl2.c` (renderer) e
 `sdl-audio.c` (backend/formato de áudio).
 
-Não há opção no `config.ini` para escolher Direct3D/OpenGL/software:
-o frontend usa `SDL_CreateRenderer` com seleção automática e fallbacks
-(acelerado+vsync → acelerado → software). `videoSync=0/1` controla a
-sincronização interna dos frames do mGBA, **não** o VSync da apresentação.
-O loop SDL2 agora tenta suspender/restaurar o VSync de apresentação durante
-Tab (SDL 2.0.18+), se o renderer o tinha ativo. Falhas do driver são registadas.
+`[ports.sdl] sdlRenderer=auto` mantém essa ordem automática: acelerado+VSync,
+acelerado sem VSync, depois software. `sdlRenderer=direct3d` força um driver
+Direct3D disponível e só repete sem VSync se necessário; `sdlRenderer=software`
+força o renderer SDL software. Uma seleção forçada indisponível/falhada gera
+erro e não cai para outro renderer. OpenGL não pode ser selecionado nesta build:
+o renderer OpenGL do mGBA e o suporte OpenGL do SDL estão desligados.
+`videoSync=0/1` controla a sincronização interna dos frames do mGBA, **não** o
+VSync da apresentação. O loop SDL2 tenta suspender/restaurar o VSync de
+apresentação durante Tab (SDL 2.0.18+), se o renderer o tinha ativo. Falhas do
+driver são registadas.
 
 O fullscreen continua borderless (`SDL_WINDOW_FULLSCREEN_DESKTOP`) e não
 muda a resolução do desktop. O renderer SDL2 consulta as dimensões da textura

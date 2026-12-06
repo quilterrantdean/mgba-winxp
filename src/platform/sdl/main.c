@@ -29,6 +29,7 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <string.h>
 
 #define PORT "sdl"
 
@@ -131,9 +132,23 @@ int main(int argc, char** argv) {
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "muteOnRewind", false);
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "cursorHideDelay", 2);
+	mCoreConfigSetDefaultValue(&renderer.core->config, "sdlRenderer", "auto");
 #endif
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	renderer.sdlRendererPreference = mSDL_RENDERER_PREFERENCE_AUTO;
+	const char* sdlRenderer = mCoreConfigGetValue(&renderer.core->config, "sdlRenderer");
+	if (sdlRenderer) {
+		if (strcmp(sdlRenderer, "direct3d") == 0) {
+			renderer.sdlRendererPreference = mSDL_RENDERER_PREFERENCE_DIRECT3D;
+		} else if (strcmp(sdlRenderer, "software") == 0) {
+			renderer.sdlRendererPreference = mSDL_RENDERER_PREFERENCE_SOFTWARE;
+		} else if (strcmp(sdlRenderer, "auto") != 0) {
+			printf("Warning: Unknown sdlRenderer '%s'; using auto. Valid values are auto, direct3d and software.\n", sdlRenderer);
+		}
+	}
+#endif
 	renderer.player.runtime.fpsCounterEnabled = true;
 	mCoreConfigGetBoolValue(&renderer.core->config, "fpsCounter", &renderer.player.runtime.fpsCounterEnabled);
 

@@ -28,6 +28,14 @@ CXX_GUARD_START
 #endif
 
 struct mCore;
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+enum mSDLRendererPreference {
+	mSDL_RENDERER_PREFERENCE_AUTO,
+	mSDL_RENDERER_PREFERENCE_DIRECT3D,
+	mSDL_RENDERER_PREFERENCE_SOFTWARE
+};
+#endif
+
 struct mSDLRenderer {
 	struct mCore* core;
 	mColor* outputBuffer;
@@ -44,6 +52,9 @@ struct mSDLRenderer {
 	SDL_Window* window;
 	SDL_Texture* sdlTex;
 	SDL_Renderer* sdlRenderer;
+#if !SDL_VERSION_ATLEAST(3, 0, 0)
+	enum mSDLRendererPreference sdlRendererPreference;
+#endif
 #if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_GLContext glCtx;
 #else

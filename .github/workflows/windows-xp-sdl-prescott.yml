@@ -41,6 +41,9 @@ jobs:
       - name: Test SDL2 fullscreen cursor auto-hide
         run: python3 scripts/test-sdl-cursor.py
 
+      - name: Test SDL2 renderer preference and fallback
+        run: python3 scripts/test-sdl-renderer.py
+
       - name: Test SDL scaling policy
         run: python3 scripts/test-sdl-scaling.py
 

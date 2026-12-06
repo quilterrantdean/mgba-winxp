@@ -145,6 +145,7 @@ os botões de jogo ou com os restantes atalhos. Depois de editar, reiniciar.
 | `fpsCounter=1` | Mostra FPS medido e velocidade nativa (ex.: `59.7 FPS 100%`); usar `0` para ocultar. Em janela usa a barra de título, sem cópia de overlay; em fullscreen, o canto do ecrã. Atualiza aproximadamente duas vezes por segundo |
 | `fpsCounterKey=F8` | Ctrl+F8 alterna o OSD durante a sessão; mudar o nome SDL da tecla para reatribuir. F8 sem Ctrl continua a ser o atalho de estado |
 | `cursorHideDelay=2` | Em fullscreen, oculta o cursor após este número de segundos sem atividade; movimento/clique/roda mostram-no. `0` desativa |
+| `sdlRenderer=auto` | `auto` usa a ordem acelerado+VSync → acelerado → software; `direct3d` força Direct3D; `software` força software. Renderer forçado indisponível gera erro, sem fallback para outro renderer |
 | `audioSync=1` | Espera do core sincronizada com áudio durante execução normal |
 | `videoSync=0` | Espera interna core/apresentação desligada; **não controla o VSync SDL** |
 | `fastForwardHeldRatio=-1` | Tab retira a espera de áudio e de vídeo do core; sem limite de velocidade intencional |
@@ -161,12 +162,19 @@ A aceleração depende do trabalho que CPU/renderer conseguem fazer. Tab não
 faz o Prescott tornar-se mais rápido se já estiver no limite. Rewind tem
 custo de CPU/memória, particularmente relevante nesta máquina.
 
-O renderer SDL tenta aceleração com VSync, aceleração sem VSync e software.
-Nesta revisão, ao entrar/sair de Tab, o backend SDL2 tenta desativar/restaurar
-o VSync de apresentação **se foi originalmente ativado**. É independente
-de `videoSync`. Falha do driver gera `Could not change presentation VSync`;
-nesse caso o VSync pode continuar a limitar a apresentação. Isto precisa
-de confirmação com o driver da FX 5200, não apenas compilação.
+`[ports.sdl] sdlRenderer=auto` mantém a escolha atual: SDL tenta aceleração com
+VSync, aceleração sem VSync e software. `direct3d` seleciona o driver Direct3D
+por nome (com uma segunda tentativa sem VSync, mas sem mudar de driver); se não
+existir/falhar, o arranque falha em vez de cair para software. `software` força
+o driver SDL software. O valor tem de ser minúsculo; um valor desconhecido avisa
+e usa `auto`. OpenGL não está compilado nesta build XP, por isso não pode ser
+forçado pelo INI.
+
+Ao entrar/sair de Tab, o backend SDL2 tenta desativar/restaurar o VSync de
+apresentação **se foi originalmente ativado**. É independente de `videoSync`.
+Falha do driver gera `Could not change presentation VSync`; nesse caso o VSync
+pode continuar a limitar a apresentação. Isto precisa de confirmação com o
+driver da FX 5200, não apenas compilação.
 
 ### Esgotar o histórico de rewind
 
@@ -301,6 +309,7 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `bios`, `gba.bios`, `gb.bios`, `gbc.bios`, `sgb.bios` (comentados) | Caminhos opcionais de BIOS; preferir absolutos para evitar ambiguidade |
 | `sgb.borders=1` | Bordas Super Game Boy quando aplicáveis; não é controlo de proporção do renderer SDL |
 | `fullscreen=0` | Estado inicial da janela; Ctrl+F altera só a sessão |
+| `sdlRenderer=auto` | `auto`, `direct3d` ou `software`; a seleção forçada não tenta outro renderer se falhar |
 | `cursorHideDelay=2` | Segundos sem atividade do rato até ocultar o cursor em fullscreen; `0` desativa; movimento/clique/roda reexibem-no |
 | `videoScale=1` | Multiplicador inicial 1–16, se não sobreposto pelo multiplicador da linha de comandos; não define escala fullscreen |
 | `lockAspectRatio=1` | Preserva a proporção nativa do frame; ajusta e centra a imagem com barras pretas se necessário |
@@ -357,3 +366,5 @@ separadas, não opções de `[ports.sdl]`.
 - `scripts/test-sdl-cursor.py`: exercita os helpers de timeout com relógio SDL
   determinístico e verifica o despacho de eventos do rato; não testa a janela,
   o driver gráfico ou Windows XP real.
+- `scripts/test-sdl-renderer.py`: exercita a política `auto` e as tentativas
+  explícitas Direct3D/software com stubs; não testa drivers gráficos reais.

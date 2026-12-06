@@ -266,6 +266,76 @@ static void mSDLSWFillPresentationBars(struct mSDLRenderer* renderer) {
 }
 #endif
 
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+static int _mSDLSWFindRendererDriver(enum mSDLRendererPreference preference) {
+	int numDrivers = SDL_GetNumRenderDrivers();
+	int i;
+	for (i = 0; i < numDrivers; ++i) {
+		SDL_RendererInfo info;
+		if (SDL_GetRenderDriverInfo(i, &info) != 0 || !info.name) {
+			continue;
+		}
+		if (preference == mSDL_RENDERER_PREFERENCE_SOFTWARE && strcmp(info.name, "software") == 0) {
+			return i;
+		}
+		if (preference == mSDL_RENDERER_PREFERENCE_DIRECT3D &&
+		    (strcmp(info.name, "direct3d") == 0 || strcmp(info.name, "direct3d11") == 0)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static SDL_Renderer* _mSDLSWCreateRenderer(struct mSDLRenderer* renderer) {
+	if (renderer->sdlRendererPreference == mSDL_RENDERER_PREFERENCE_AUTO) {
+		SDL_Renderer* sdlRenderer = SDL_CreateRenderer(renderer->window, -1,
+			SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+		if (!sdlRenderer) {
+			// Some XP-era drivers accelerate rendering but lack vsync support.
+			sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_ACCELERATED);
+		}
+		if (!sdlRenderer) {
+			// Keep the frontend usable even without an accelerated renderer.
+			sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_SOFTWARE);
+		}
+		if (!sdlRenderer) {
+			mLOG(SDL_EVENTS, ERROR, "Could not create an SDL renderer in auto mode: %s", SDL_GetError());
+		}
+		return sdlRenderer;
+	}
+	if (renderer->sdlRendererPreference != mSDL_RENDERER_PREFERENCE_DIRECT3D &&
+	    renderer->sdlRendererPreference != mSDL_RENDERER_PREFERENCE_SOFTWARE) {
+		mLOG(SDL_EVENTS, ERROR, "Invalid SDL renderer preference; refusing automatic fallback");
+		return NULL;
+	}
+
+	const char* name = renderer->sdlRendererPreference == mSDL_RENDERER_PREFERENCE_DIRECT3D ? "direct3d" : "software";
+	int driver = _mSDLSWFindRendererDriver(renderer->sdlRendererPreference);
+	if (driver < 0) {
+		mLOG(SDL_EVENTS, ERROR, "Requested SDL renderer '%s' is not available", name);
+		return NULL;
+	}
+
+	SDL_Renderer* sdlRenderer;
+	if (renderer->sdlRendererPreference == mSDL_RENDERER_PREFERENCE_DIRECT3D) {
+		sdlRenderer = SDL_CreateRenderer(renderer->window, driver,
+			SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+		if (!sdlRenderer) {
+			mLOG(SDL_EVENTS, WARN, "SDL renderer '%s' failed with VSync: %s; retrying without VSync",
+				name, SDL_GetError());
+			sdlRenderer = SDL_CreateRenderer(renderer->window, driver, SDL_RENDERER_ACCELERATED);
+		}
+	} else {
+		sdlRenderer = SDL_CreateRenderer(renderer->window, driver, SDL_RENDERER_SOFTWARE);
+	}
+
+	if (!sdlRenderer) {
+		mLOG(SDL_EVENTS, ERROR, "Could not create requested SDL renderer '%s': %s", name, SDL_GetError());
+	}
+	return sdlRenderer;
+}
+#endif
+
 void mSDLSWCreate(struct mSDLRenderer* renderer) {
 	renderer->init = mSDLSWInit;
 	renderer->deinit = mSDLSWDeinit;
@@ -284,15 +354,7 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	if (!renderer->window) {
 		return false;
 	}
-	renderer->sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-	if (!renderer->sdlRenderer) {
-		// Some XP-era drivers accelerate rendering but lack vsync support.
-		renderer->sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_ACCELERATED);
-	}
-	if (!renderer->sdlRenderer) {
-		// Keep the frontend usable even without an accelerated renderer.
-		renderer->sdlRenderer = SDL_CreateRenderer(renderer->window, -1, SDL_RENDERER_SOFTWARE);
-	}
+	renderer->sdlRenderer = _mSDLSWCreateRenderer(renderer);
 	if (!renderer->sdlRenderer) {
 		return false;
 	}
