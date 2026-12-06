@@ -76,6 +76,8 @@ struct mSDLRenderer {
 	bool usePresentationRect;
 	int rendererOutputWidth;
 	int rendererOutputHeight;
+	SDL_Rect sourceRect;
+	bool useSourceRect;
 #if !SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_Texture* fpsOverlay;
 	bool fpsOverlayReady;

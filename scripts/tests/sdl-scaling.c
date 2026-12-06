@@ -8,6 +8,24 @@
 #include "../../src/platform/sdl/sdl-scaling.h"
 
 int main(void) {
+	/* Crop maximum-size GB textures to the active screen when it fits. */
+	int sourceX, sourceY, sourceWidth, sourceHeight;
+	assert(mSDLSWSourceRect(256, 224, 160, 144,
+		&sourceX, &sourceY, &sourceWidth, &sourceHeight));
+	assert(sourceX == 0 && sourceY == 0 && sourceWidth == 160 && sourceHeight == 144);
+	assert(mSDLSWSourceRect(256, 224, 256, 224,
+		&sourceX, &sourceY, &sourceWidth, &sourceHeight));
+	assert(sourceX == 0 && sourceY == 0 && sourceWidth == 256 && sourceHeight == 224);
+	/* Invalid or larger active dimensions safely retain the complete texture. */
+	assert(mSDLSWSourceRect(256, 224, 0, 144,
+		&sourceX, &sourceY, &sourceWidth, &sourceHeight));
+	assert(sourceWidth == 256 && sourceHeight == 224);
+	assert(mSDLSWSourceRect(160, 144, 256, 224,
+		&sourceX, &sourceY, &sourceWidth, &sourceHeight));
+	assert(sourceWidth == 160 && sourceHeight == 144);
+	assert(!mSDLSWSourceRect(0, 224, 160, 144,
+		&sourceX, &sourceY, &sourceWidth, &sourceHeight));
+
 	/* GBA-sized frames on common 4:3 and widescreen outputs. */
 	assert(mSDLSWIntegerScaleFactor(640, 480, 240, 160, 0) == 2);
 	assert(mSDLSWIntegerScaleFactor(800, 600, 240, 160, 0) == 3);
@@ -40,6 +58,20 @@ int main(void) {
 	assert(mSDLSWAspectRect(1280, 800, 160, 144, &x, &y, &width, &height));
 	assert(x == 196 && y == 0 && width == 888 && height == 800);
 	assert(!mSDLSWAspectRect(0, 800, 240, 160, &x, &y, &width, &height));
+
+	/* Active GB frames can use 5x automatically, and honor a fitting 4x request,
+	 * at the user's 1360x768 fullscreen resolution. */
+	assert(mSDLSWIntegerScaleFactor(1360, 768, 160, 144, 0) == 5);
+	assert(mSDLSWIntegerScaleFactor(1360, 768, 160, 144, 4) == 4);
+	assert(mSDLSWIntegerScaleRect(1360, 768, 160, 144, 4,
+		&x, &y, &width, &height) == 4);
+	assert(x == 360 && y == 96 && width == 640 && height == 576);
+	assert(mSDLSWIntegerScaleRect(1360, 768, 160, 144, 0,
+		&x, &y, &width, &height) == 5);
+	assert(x == 280 && y == 24 && width == 800 && height == 720);
+	/* Aspect-locked fractional scaling uses the active 160x144 ratio too. */
+	assert(mSDLSWAspectRect(1360, 768, 160, 144, &x, &y, &width, &height));
+	assert(x == 253 && y == 0 && width == 853 && height == 768);
 
 	/* Other core dimensions use the same uniform-fit rule. */
 	assert(mSDLSWIntegerScaleFactor(1024, 768, 160, 144, 0) == 5);

@@ -166,6 +166,7 @@ static void mSDLSWDrawFPSOverlay(struct mSDLRenderer* renderer) {
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
 static void mSDLSWUpdatePresentationRect(struct mSDLRenderer* renderer) {
 	renderer->usePresentationRect = false;
+	renderer->useSourceRect = false;
 
 	int textureWidth, textureHeight;
 	if (SDL_QueryTexture(renderer->sdlTex, NULL, NULL, &textureWidth, &textureHeight) != 0 ||
@@ -173,6 +174,17 @@ static void mSDLSWUpdatePresentationRect(struct mSDLRenderer* renderer) {
 		mLOG(SDL_EVENTS, WARN, "Could not query software renderer texture size: %s", SDL_GetError());
 		return;
 	}
+
+	int sourceX, sourceY, sourceWidth, sourceHeight;
+	if (!mSDLSWSourceRect(textureWidth, textureHeight, renderer->width, renderer->height,
+			&sourceX, &sourceY, &sourceWidth, &sourceHeight)) {
+		return;
+	}
+	renderer->sourceRect.x = sourceX;
+	renderer->sourceRect.y = sourceY;
+	renderer->sourceRect.w = sourceWidth;
+	renderer->sourceRect.h = sourceHeight;
+	renderer->useSourceRect = sourceWidth != textureWidth || sourceHeight != textureHeight;
 
 	int outputWidth, outputHeight;
 	if (SDL_GetRendererOutputSize(renderer->sdlRenderer, &outputWidth, &outputHeight) != 0) {
@@ -187,14 +199,14 @@ static void mSDLSWUpdatePresentationRect(struct mSDLRenderer* renderer) {
 
 	bool requestedFullscreenScale = renderer->player.fullscreen && renderer->fullscreenScaleSpecified;
 	unsigned requestedScale = requestedFullscreenScale ? (unsigned) renderer->fullscreenScale : 0;
-	unsigned maximumScale = mSDLSWIntegerScaleFactor(outputWidth, outputHeight, textureWidth, textureHeight, 0);
+	unsigned maximumScale = mSDLSWIntegerScaleFactor(outputWidth, outputHeight, sourceWidth, sourceHeight, 0);
 	int x = 0, y = 0, width = 0, height = 0;
 	bool hasRenderRect = false;
 
 	// Explicit CLI scale is a fixed fullscreen size when it fits. If it is too
 	// large, clamp to the maximum integer factor instead of cropping the frame.
 	if (requestedFullscreenScale && maximumScale > 0) {
-		unsigned scale = mSDLSWIntegerScaleRect(outputWidth, outputHeight, textureWidth, textureHeight,
+		unsigned scale = mSDLSWIntegerScaleRect(outputWidth, outputHeight, sourceWidth, sourceHeight,
 			requestedScale, &x, &y, &width, &height);
 		if (requestedScale > maximumScale) {
 			mLOG(SDL_EVENTS, WARN, "Requested fullscreen scale %u does not fit; using %u", requestedScale, maximumScale);
@@ -206,11 +218,11 @@ static void mSDLSWUpdatePresentationRect(struct mSDLRenderer* renderer) {
 		}
 		bool preserveAspect = renderer->lockAspectRatio || renderer->lockIntegerScaling || requestedFullscreenScale;
 		if (preserveAspect && !requestedFullscreenScale && renderer->lockIntegerScaling && maximumScale > 0) {
-			unsigned scale = mSDLSWIntegerScaleRect(outputWidth, outputHeight, textureWidth, textureHeight,
+			unsigned scale = mSDLSWIntegerScaleRect(outputWidth, outputHeight, sourceWidth, sourceHeight,
 				0, &x, &y, &width, &height);
 			hasRenderRect = scale > 0;
 		} else if (preserveAspect) {
-			hasRenderRect = mSDLSWAspectRect(outputWidth, outputHeight, textureWidth, textureHeight,
+			hasRenderRect = mSDLSWAspectRect(outputWidth, outputHeight, sourceWidth, sourceHeight,
 				&x, &y, &width, &height);
 		}
 	}
@@ -404,9 +416,6 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 		renderer->player.runtime.fpsCounterEnabled = false;
 	}
 #endif
-#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
-	mSDLSWUpdatePresentationRect(renderer);
-#endif
 	int stride;
 #if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (!SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride)) {
@@ -426,6 +435,11 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 	struct mCoreThread* context = user;
 	SDL_Event event;
 	bool fastForward = false;
+#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	// The core's active dimensions are known only after its ROM is loaded and
+	// the emulation thread starts; refresh once before the first presentation.
+	mSDLSWUpdatePresentationRect(renderer);
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	Uint32 fpsLastTicks = SDL_GetTicks();
 	uint32_t fpsLastFrame = renderer->core->frameCounter ? renderer->core->frameCounter(renderer->core) : 0;
@@ -509,7 +523,8 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
 			mSDLSWFillPresentationBars(renderer);
 #endif
-			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex, 0,
+			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex,
+				renderer->useSourceRect ? &renderer->sourceRect : 0,
 				renderer->usePresentationRect ? &renderer->renderRect : 0);
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 			mSDLSWDrawFPSOverlay(renderer);

@@ -9,6 +9,27 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Some cores allocate a maximum-size texture but output a smaller active
+ * frame (for example, regular GB in the SGB-sized 256x224 buffer). Select the
+ * active frame at the top-left when it fits; otherwise keep the full texture. */
+static inline bool mSDLSWSourceRect(int textureWidth, int textureHeight,
+		int currentWidth, int currentHeight,
+		int* x, int* y, int* width, int* height) {
+	if (!x || !y || !width || !height || textureWidth <= 0 || textureHeight <= 0) {
+		return false;
+	}
+	*x = 0;
+	*y = 0;
+	*width = textureWidth;
+	*height = textureHeight;
+	if (currentWidth > 0 && currentHeight > 0 &&
+	    currentWidth <= textureWidth && currentHeight <= textureHeight) {
+		*width = currentWidth;
+		*height = currentHeight;
+	}
+	return true;
+}
+
 /* Return the requested uniform integer scale when it fits, otherwise the
  * largest scale that fits. A zero request means automatic maximum; zero result
  * means even 1x will not fit. The SDL renderer applies the actual scale. */
