@@ -64,6 +64,28 @@ struct mSDLPlayer {
 	struct SDL_JoystickCombo* joystick;
 	int fullscreen;
 	int windowUpdated;
+	struct mSDLRuntimeSettings {
+		float fpsTarget;
+		float fastForwardHeldRatio;
+		int volume;
+		int fastForwardVolume;
+		int loadStateFlags;
+		int saveStateFlags;
+		bool mute;
+		bool fastForwardMute;
+		bool audioSync;
+		bool videoSync;
+		bool pauseOnFocusLost;
+		bool pauseOnMinimize;
+		bool muteOnFocusLost;
+		bool muteOnMinimize;
+		bool focused;
+		bool minimized;
+		bool fastForward;
+		bool pausedByWindow;
+		bool videoSyncSuspendedForPause;
+		bool mutedByWindow;
+	} runtime;
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	SDL_Window* window;
 

@@ -5,6 +5,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #pragma once
 
+#include "QtCompat.h"
+
 #include <mgba/core/core.h>
 #include <mgba-util/socket.h>
 #include <mgba-util/vfs.h>
@@ -17,6 +19,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 struct VDir;
 struct VDirEntry;

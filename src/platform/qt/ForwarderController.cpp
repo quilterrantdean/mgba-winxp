@@ -5,6 +5,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "ForwarderController.h"
 #include "moc_ForwarderController.cpp"
+#include "QtCompat.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -236,9 +237,9 @@ bool ForwarderController::toolInstalled(const QString& tool) {
 
 void ForwarderController::connectReply(QNetworkReply* reply, Download download, void (ForwarderController::*next)(QNetworkReply*)) {
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 15, 0))
-	connect(reply, &QNetworkReply::errorOccurred, this, [this]() {
+	connect(reply, &QNetworkReply::errorOccurred, this, [this](QNetworkReply::NetworkError) {
 #else
-	connect(reply, qOverload<>(&QNetworkReply::error), this, [this]() {
+	connect(reply, static_cast<void (QNetworkReply::*)(QNetworkReply::NetworkError)>(&QNetworkReply::error), this, [this](QNetworkReply::NetworkError) {
 #endif
 		emit buildFailed();
 	});

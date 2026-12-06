@@ -411,7 +411,7 @@ SettingsView::SettingsView(ConfigController* controller, InputController* inputC
 	shortcutView->setInputController(inputController);
 	addPage(tr("Shortcuts"), shortcutView, Page::SHORTCUTS);
 
-#if defined(BUILD_GLES2) || defined(BUILD_GLES3) || defined(USE_EPOXY)
+#if defined(BUILD_GL) || defined(BUILD_GLES2) || defined(BUILD_GLES3) || defined(USE_EPOXY)
 	m_dummyShader = new QLabel(tr("Shaders are not supported when the display driver is not OpenGL.\n\n"
 		"If it is set to OpenGL and you still see this, your graphics card or drivers may be too old."));
 	m_dummyShader->setWordWrap(true);
@@ -421,15 +421,16 @@ SettingsView::SettingsView(ConfigController* controller, InputController* inputC
 }
 
 SettingsView::~SettingsView() {
-#if defined(BUILD_GLES2) || defined(BUILD_GLES3) || defined(USE_EPOXY)
+#if defined(BUILD_GL) || defined(BUILD_GLES2)
 	if (m_shader) {
 		m_shader->setParent(nullptr);
 	}
 #endif
 }
 
+#if defined(BUILD_GL) || defined(BUILD_GLES2)
 void SettingsView::setShaderSelector(ShaderSelector* shaderSelector) {
-#if  defined(BUILD_GLES2) || defined(BUILD_GLES3) || defined(USE_EPOXY)
+#if defined(BUILD_GL) || defined(BUILD_GLES2) || defined(BUILD_GLES3) || defined(USE_EPOXY)
 	auto items = m_ui.tabs->findItems(tr("Shaders"), Qt::MatchFixedString);
 	for (QListWidgetItem* item : items) {
 		delete item;
@@ -449,6 +450,7 @@ void SettingsView::setShaderSelector(ShaderSelector* shaderSelector) {
 	}
 #endif
 }
+#endif
 
 void SettingsView::selectPage(SettingsView::Page page) {
 	m_ui.tabs->setCurrentRow(m_pageIndex[page]);

@@ -8,6 +8,7 @@
 #include <mgba/core/core.h>
 #include <mgba/core/input.h>
 #include <mgba/core/serialize.h>
+#include <mgba/core/sync.h>
 #include <mgba/core/thread.h>
 #include <mgba/debugger/debugger.h>
 #include <mgba/internal/gba/input.h>
@@ -342,13 +343,86 @@ void mSDLDetachPlayer(struct mSDLEvents* events, struct mSDLPlayer* player) {
 	mCircleBufferDeinit(&player->rotation.zHistory);
 }
 
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+static bool _mSDLParseNamedBinding(uint32_t type, const char* value, int* binding) {
+	char* end;
+	long numeric = strtol(value, &end, 10);
+	if (end != value && !*end) {
+		*binding = numeric;
+		return true;
+	}
+
+	if (type == SDL_BINDING_KEY) {
+		SDL_Keycode key = SDL_GetKeyFromName(value);
+		if (key == SDLK_UNKNOWN) {
+			return false;
+		}
+		*binding = key;
+		return true;
+	}
+
+	if (type == SDL_BINDING_CONTROLLER) {
+		static const struct {
+			const char* name;
+			int button;
+		} buttons[] = {
+			{ "a", SDL_CONTROLLER_BUTTON_A },
+			{ "b", SDL_CONTROLLER_BUTTON_B },
+			{ "x", SDL_CONTROLLER_BUTTON_X },
+			{ "y", SDL_CONTROLLER_BUTTON_Y },
+			{ "back", SDL_CONTROLLER_BUTTON_BACK },
+			{ "select", SDL_CONTROLLER_BUTTON_BACK },
+			{ "start", SDL_CONTROLLER_BUTTON_START },
+			{ "leftshoulder", SDL_CONTROLLER_BUTTON_LEFTSHOULDER },
+			{ "rightshoulder", SDL_CONTROLLER_BUTTON_RIGHTSHOULDER },
+			{ "dpup", SDL_CONTROLLER_BUTTON_DPAD_UP },
+			{ "dpadup", SDL_CONTROLLER_BUTTON_DPAD_UP },
+			{ "dpdown", SDL_CONTROLLER_BUTTON_DPAD_DOWN },
+			{ "dpaddown", SDL_CONTROLLER_BUTTON_DPAD_DOWN },
+			{ "dpleft", SDL_CONTROLLER_BUTTON_DPAD_LEFT },
+			{ "dpadleft", SDL_CONTROLLER_BUTTON_DPAD_LEFT },
+			{ "dpright", SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
+			{ "dpadright", SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
+		};
+		size_t i;
+		for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+			if (strcasecmp(value, buttons[i].name) == 0) {
+				*binding = buttons[i].button;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static void _mSDLLoadNamedBindings(struct mInputMap* map, uint32_t type, const struct Configuration* config, const char* section) {
+	size_t i;
+	for (i = 0; i < map->info->nKeys; ++i) {
+		char key[48];
+		snprintf(key, sizeof(key), "key%s", map->info->keyId[i]);
+		const char* value = ConfigurationGetValue(config, section, key);
+		if (!value) {
+			continue;
+		}
+		int binding;
+		if (_mSDLParseNamedBinding(type, value, &binding)) {
+			mInputBindKey(map, type, binding, i);
+		}
+	}
+}
+#endif
+
 static void mSDLJoystickLoad(struct mSDLPlayer* context, const struct Configuration* config, const char* name) {
 	if (!context->joystick) {
 		return;
 	}
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	mInputMapLoad(context->bindings, SDL_BINDING_CONTROLLER, config);
+	_mSDLLoadNamedBindings(context->bindings, SDL_BINDING_CONTROLLER, config, "gba.input.SDLC");
 	mInputProfileLoad(context->bindings, SDL_BINDING_CONTROLLER, config, name);
+	char profileSection[128];
+	snprintf(profileSection, sizeof(profileSection), "gba.input-profile.%s", name);
+	_mSDLLoadNamedBindings(context->bindings, SDL_BINDING_CONTROLLER, config, profileSection);
 #else
 	mInputMapLoad(context->bindings, SDL_BINDING_BUTTON, config);
 	mInputProfileLoad(context->bindings, SDL_BINDING_BUTTON, config, name);
@@ -404,6 +478,9 @@ static void mSDLJoystickLoad(struct mSDLPlayer* context, const struct Configurat
 
 void mSDLPlayerLoadConfig(struct mSDLPlayer* context, const struct Configuration* config) {
 	mInputMapLoad(context->bindings, SDL_BINDING_KEY, config);
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	_mSDLLoadNamedBindings(context->bindings, SDL_BINDING_KEY, config, "gba.input.SDLK");
+#endif
 	if (context->joystick) {
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 		char name[34] = {0};
@@ -479,12 +556,28 @@ void mSDLUpdateJoysticks(struct mSDLEvents* events, const struct Configuration* 
 #ifdef _WIN32
 	// XXX: The message loop can cause the Qt event loop to re-enter, which can
 	// cause deadlocks in some circumstances. We don't care about the message
-	// loop anyway, so we temporarily disable it
+	// loop anyway, so we temporarily disable it.
+#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_SetHintWithPriority(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, "0", SDL_HINT_OVERRIDE);
+#else
+	const char* messageLoopHint = SDL_GetHint(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP);
+	char* savedMessageLoopHint = messageLoopHint ? SDL_strdup(messageLoopHint) : NULL;
+	bool canRestoreMessageLoopHint = !messageLoopHint || savedMessageLoopHint;
+	if (canRestoreMessageLoopHint) {
+		SDL_SetHintWithPriority(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, "0", SDL_HINT_OVERRIDE);
+	}
+#endif
 #endif
 	SDL_PumpEvents();
 #ifdef _WIN32
+#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_ResetHint(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP);
+#else
+	if (canRestoreMessageLoopHint) {
+		SDL_SetHintWithPriority(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, savedMessageLoopHint ? savedMessageLoopHint : "1", SDL_HINT_OVERRIDE);
+	}
+	SDL_free(savedMessageLoopHint);
+#endif
 #endif
 	SDL_Event event;
 	while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_JOYDEVICEADDED, SDL_JOYDEVICEREMOVED) > 0) {
@@ -610,6 +703,106 @@ static void _pauseAfterFrame(struct mCoreThread* context) {
 	mCoreThreadPauseFromThread(context);
 }
 
+static void _mSDLSetVideoSync(struct mCoreSync* sync, bool wait) {
+	mCoreSyncSetVideoSync(sync, wait);
+	if (!wait) {
+		MutexLock(&sync->videoFrameMutex);
+		ConditionWake(&sync->videoFrameRequiredCond);
+		MutexUnlock(&sync->videoFrameMutex);
+	}
+}
+
+static void _mSDLApplyAudioSettings(struct mCoreThread* context, struct mSDLPlayer* sdlContext) {
+	bool wasPaused = mCoreThreadIsPaused(context);
+	bool restoreVideoSync = !wasPaused && !sdlContext->runtime.fastForward && sdlContext->runtime.videoSync;
+	if (restoreVideoSync) {
+		_mSDLSetVideoSync(&context->impl->sync, false);
+	}
+	if (!wasPaused) {
+		mCoreThreadInterrupt(context);
+	}
+	context->core->opts.volume = sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardVolume >= 0 ?
+		sdlContext->runtime.fastForwardVolume : sdlContext->runtime.volume;
+	context->core->opts.mute = sdlContext->runtime.mute || sdlContext->runtime.mutedByWindow ||
+		(sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardMute);
+	context->core->reloadConfigOption(context->core, NULL, NULL);
+	if (!wasPaused) {
+		if (restoreVideoSync) {
+			_mSDLSetVideoSync(&context->impl->sync, true);
+		}
+		mCoreThreadContinue(context);
+	}
+}
+
+static void _mSDLSetFastForward(struct mCoreThread* context, struct mSDLPlayer* sdlContext, bool enable) {
+	if (sdlContext->runtime.fastForward == enable) {
+		return;
+	}
+	if (enable) {
+		_mSDLSetVideoSync(&context->impl->sync, false);
+	}
+	bool wasPaused = mCoreThreadIsPaused(context);
+	if (!wasPaused) {
+		mCoreThreadInterrupt(context);
+	}
+	sdlContext->runtime.fastForward = enable;
+	if (enable) {
+		if (sdlContext->runtime.fastForwardHeldRatio > 0) {
+			context->impl->sync.fpsTarget = sdlContext->runtime.fpsTarget * sdlContext->runtime.fastForwardHeldRatio;
+			context->impl->sync.audioWait = true;
+		} else {
+			context->impl->sync.fpsTarget = sdlContext->runtime.fpsTarget;
+			context->impl->sync.audioWait = false;
+		}
+	} else {
+		context->impl->sync.fpsTarget = sdlContext->runtime.fpsTarget;
+		context->impl->sync.audioWait = sdlContext->runtime.audioSync;
+		_mSDLSetVideoSync(&context->impl->sync, sdlContext->runtime.videoSync);
+	}
+	context->core->opts.volume = sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardVolume >= 0 ?
+		sdlContext->runtime.fastForwardVolume : sdlContext->runtime.volume;
+	context->core->opts.mute = sdlContext->runtime.mute || sdlContext->runtime.mutedByWindow ||
+		(sdlContext->runtime.fastForward && sdlContext->runtime.fastForwardMute);
+	context->core->reloadConfigOption(context->core, NULL, NULL);
+	if (!wasPaused) {
+		mCoreThreadContinue(context);
+	}
+}
+
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+static void _mSDLUpdateWindowBehavior(struct mCoreThread* context, struct mSDLPlayer* sdlContext) {
+	if ((!sdlContext->runtime.focused || sdlContext->runtime.minimized) && sdlContext->runtime.fastForward) {
+		_mSDLSetFastForward(context, sdlContext, false);
+	}
+	bool shouldPause = (!sdlContext->runtime.focused && sdlContext->runtime.pauseOnFocusLost) ||
+		(sdlContext->runtime.minimized && sdlContext->runtime.pauseOnMinimize);
+	if (shouldPause && !sdlContext->runtime.pausedByWindow) {
+		if (!mCoreThreadIsPaused(context)) {
+			if (sdlContext->runtime.videoSync) {
+				_mSDLSetVideoSync(&context->impl->sync, false);
+				sdlContext->runtime.videoSyncSuspendedForPause = true;
+			}
+			mCoreThreadPause(context);
+			sdlContext->runtime.pausedByWindow = true;
+		}
+	} else if (!shouldPause && sdlContext->runtime.pausedByWindow) {
+		if (sdlContext->runtime.videoSyncSuspendedForPause) {
+			_mSDLSetVideoSync(&context->impl->sync, true);
+			sdlContext->runtime.videoSyncSuspendedForPause = false;
+		}
+		mCoreThreadUnpause(context);
+		sdlContext->runtime.pausedByWindow = false;
+	}
+
+	bool shouldMute = (!sdlContext->runtime.focused && sdlContext->runtime.muteOnFocusLost) ||
+		(sdlContext->runtime.minimized && sdlContext->runtime.muteOnMinimize);
+	if (shouldMute != sdlContext->runtime.mutedByWindow) {
+		sdlContext->runtime.mutedByWindow = shouldMute;
+		_mSDLApplyAudioSettings(context, sdlContext);
+	}
+}
+#endif
+
 static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* sdlContext, const struct SDL_KeyboardEvent* event) {
 	int key = -1;
 #if SDL_VERSION_ATLEAST(3, 0, 0)
@@ -633,7 +826,7 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 		return;
 	}
 	if (keycode == SDLK_TAB) {
-		context->impl->sync.audioWait = event->type != SDL_KEYDOWN;
+		_mSDLSetFastForward(context, sdlContext, event->type == SDL_KEYDOWN);
 		return;
 	}
 	if (keycode == SDLK_BACKQUOTE) {
@@ -701,7 +894,7 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 				case SDLK_F8:
 				case SDLK_F9:
 					mCoreThreadInterrupt(context);
-					mCoreSaveState(context->core, keycode - SDLK_F1 + 1, SAVESTATE_SAVEDATA | SAVESTATE_SCREENSHOT | SAVESTATE_RTC);
+					mCoreSaveState(context->core, keycode - SDLK_F1 + 1, sdlContext->runtime.saveStateFlags);
 					mCoreThreadContinue(context);
 					break;
 				default:
@@ -719,7 +912,7 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 				case SDLK_F8:
 				case SDLK_F9:
 					mCoreThreadInterrupt(context);
-					mCoreLoadState(context->core, keycode - SDLK_F1 + 1, SAVESTATE_SCREENSHOT | SAVESTATE_RTC);
+					mCoreLoadState(context->core, keycode - SDLK_F1 + 1, sdlContext->runtime.loadStateFlags);
 					mCoreThreadContinue(context);
 					break;
 				default:
@@ -763,10 +956,27 @@ static void _mSDLHandleControllerAxis(struct mCoreThread* context, struct mSDLPl
 }
 
 #if !SDL_VERSION_ATLEAST(3, 0, 0)
-static void _mSDLHandleWindowEvent(struct mSDLPlayer* sdlContext, const struct SDL_WindowEvent* event) {
+static void _mSDLHandleWindowEvent(struct mCoreThread* context, struct mSDLPlayer* sdlContext, const struct SDL_WindowEvent* event) {
 	switch (event->event) {
 	case SDL_WINDOWEVENT_SIZE_CHANGED:
 		sdlContext->windowUpdated = 1;
+		break;
+	case SDL_WINDOWEVENT_FOCUS_LOST:
+		sdlContext->runtime.focused = false;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
+	case SDL_WINDOWEVENT_FOCUS_GAINED:
+		sdlContext->runtime.focused = true;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
+	case SDL_WINDOWEVENT_MINIMIZED:
+		sdlContext->runtime.minimized = true;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
+	case SDL_WINDOWEVENT_MAXIMIZED:
+	case SDL_WINDOWEVENT_RESTORED:
+		sdlContext->runtime.minimized = false;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
 		break;
 	}
 }
@@ -826,6 +1036,23 @@ void mSDLHandleEvent(struct mCoreThread* context, struct mSDLPlayer* sdlContext,
 	case SDL_EVENT_WINDOW_RESIZED:
 		sdlContext->windowUpdated = 1;
 		break;
+	case SDL_EVENT_WINDOW_FOCUS_LOST:
+		sdlContext->runtime.focused = false;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
+	case SDL_EVENT_WINDOW_FOCUS_GAINED:
+		sdlContext->runtime.focused = true;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
+	case SDL_EVENT_WINDOW_MINIMIZED:
+		sdlContext->runtime.minimized = true;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
+	case SDL_EVENT_WINDOW_MAXIMIZED:
+	case SDL_EVENT_WINDOW_RESTORED:
+		sdlContext->runtime.minimized = false;
+		_mSDLUpdateWindowBehavior(context, sdlContext);
+		break;
 	case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
 	case SDL_EVENT_GAMEPAD_BUTTON_UP:
 		_mSDLHandleControllerButton(context, sdlContext, &event->gbutton);
@@ -835,7 +1062,7 @@ void mSDLHandleEvent(struct mCoreThread* context, struct mSDLPlayer* sdlContext,
 		break;
 #elif SDL_VERSION_ATLEAST(2, 0, 0)
 	case SDL_WINDOWEVENT:
-		_mSDLHandleWindowEvent(sdlContext, &event->window);
+		_mSDLHandleWindowEvent(context, sdlContext, &event->window);
 		break;
 	case SDL_CONTROLLERBUTTONDOWN:
 	case SDL_CONTROLLERBUTTONUP:

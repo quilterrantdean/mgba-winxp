@@ -18,8 +18,8 @@ static void _mSDLAudioCallback(void* context, Uint8* data, int len);
 
 bool mSDLInitAudio(struct mSDLAudio* context, struct mCoreThread* threadContext) {
 #if defined(_WIN32) && SDL_VERSION_ATLEAST(2, 0, 8) && !SDL_VERSION_ATLEAST(3, 0, 0)
-	if (!getenv("SDL_AUDIODRIVER")) {
-		_putenv_s("SDL_AUDIODRIVER", "directsound");
+	if (!SDL_GetHint(SDL_HINT_AUDIODRIVER)) {
+		SDL_SetHint(SDL_HINT_AUDIODRIVER, "directsound");
 	}
 #endif
 	if (!SDL_OK(SDL_InitSubSystem(SDL_INIT_AUDIO))) {

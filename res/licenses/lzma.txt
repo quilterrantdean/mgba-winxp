@@ -1,0 +1,3 @@
+The LZMA SDK source files used by this build are marked "Public domain" in
+their source headers (Igor Pavlov). The files are included from the project's
+src/third-party/lzma directory.

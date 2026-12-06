@@ -14,7 +14,7 @@
 #include <QScreen>
 #include <QWindow>
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(MGBA_WINDOWS_XP)
 #include <dwmapi.h>
 #endif
 
@@ -41,7 +41,7 @@
 #include "GDBController.h"
 #include "GDBWindow.h"
 #include "GIFView.h"
-#ifdef BUILD_SDL
+#if defined(BUILD_SDL) && (!defined(MGBA_WINDOWS_XP) || defined(MGBA_WINDOWS_XP_QT_SDL_INPUT))
 #include "input/SDLInputDriver.h"
 #endif
 #include "IOViewer.h"
@@ -183,7 +183,10 @@ Window::Window(CoreManager* manager, ConfigController* config, int playerId, QWi
 	m_mustReset.setInterval(MUST_RESTART_TIMEOUT);
 	m_mustReset.setSingleShot(true);
 
-#ifdef BUILD_SDL
+// On XP, avoid initializing SDL's Windows video/event pump inside Qt. SDL's
+// joystick polling can re-enter the Qt event loop while a menu is open; the
+// separate SDL frontend still provides full gamepad support.
+#if defined(BUILD_SDL) && (!defined(MGBA_WINDOWS_XP) || defined(MGBA_WINDOWS_XP_QT_SDL_INPUT))
 	m_inputController.addInputDriver(std::make_shared<SDLInputDriver>(&m_inputController));
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	m_inputController.setGamepadDriver(SDL_BINDING_CONTROLLER);
@@ -594,7 +597,9 @@ void Window::openSettingsWindow(SettingsView::Page page) {
 		m_scripting->openAutorunEdit();
 	});
 #endif
+#if defined(BUILD_GL) || defined(BUILD_GLES2)
 	connect(this, &Window::shaderSelectorAdded, settingsWindow, &SettingsView::setShaderSelector);
+#endif
 	openView(settingsWindow);
 	settingsWindow->selectPage(page);
 }
@@ -789,7 +794,7 @@ void Window::showEvent(QShowEvent* event) {
 		return;
 	}
 	m_wasOpened = true;
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && !defined(MGBA_WINDOWS_XP)
 	HWND hwnd = reinterpret_cast<HWND>(winId());
 	DWM_WINDOW_CORNER_PREFERENCE cornerPref = DWMWCP_DONOTROUND;
 	DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(cornerPref));

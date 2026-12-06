@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
 		.rewindBufferCapacity = 600,
 		.rewindBufferInterval = 1,
 		.audioBuffers = 1024,
+		.sampleRate = 44100,
 		.videoSync = false,
 		.audioSync = true,
 		.volume = 0x100,
@@ -117,6 +118,36 @@ int main(int argc, char** argv) {
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "logToStdout", true);
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);
+
+	if (!graphicsOpts.multiplier) {
+		int configuredScale;
+		if (mCoreConfigGetIntValue(&renderer.core->config, "videoScale", &configuredScale) && configuredScale > 0 && configuredScale <= 16) {
+			renderer.ratio = configuredScale;
+			renderer.core->opts.width = renderer.width * renderer.ratio;
+			renderer.core->opts.height = renderer.height * renderer.ratio;
+		}
+	}
+
+	renderer.player.runtime.fpsTarget = renderer.core->opts.fpsTarget > 0 ? renderer.core->opts.fpsTarget : 60.f;
+	renderer.player.runtime.fastForwardHeldRatio = -1.f;
+	mCoreConfigGetFloatValue(&renderer.core->config, "fastForwardHeldRatio", &renderer.player.runtime.fastForwardHeldRatio);
+	renderer.player.runtime.volume = renderer.core->opts.volume;
+	renderer.player.runtime.mute = renderer.core->opts.mute;
+	renderer.player.runtime.audioSync = renderer.core->opts.audioSync;
+	renderer.player.runtime.videoSync = renderer.core->opts.videoSync;
+	renderer.player.runtime.fastForwardVolume = -1;
+	mCoreConfigGetIntValue(&renderer.core->config, "fastForwardVolume", &renderer.player.runtime.fastForwardVolume);
+	mCoreConfigGetBoolValue(&renderer.core->config, "fastForwardMute", &renderer.player.runtime.fastForwardMute);
+	renderer.player.runtime.loadStateFlags = SAVESTATE_SCREENSHOT | SAVESTATE_RTC;
+	mCoreConfigGetIntValue(&renderer.core->config, "loadStateExtdata", &renderer.player.runtime.loadStateFlags);
+	renderer.player.runtime.saveStateFlags = SAVESTATE_SAVEDATA | SAVESTATE_SCREENSHOT | SAVESTATE_RTC;
+	mCoreConfigGetIntValue(&renderer.core->config, "saveStateExtdata", &renderer.player.runtime.saveStateFlags);
+	mCoreConfigGetBoolValue(&renderer.core->config, "pauseOnFocusLost", &renderer.player.runtime.pauseOnFocusLost);
+	mCoreConfigGetBoolValue(&renderer.core->config, "pauseOnMinimize", &renderer.player.runtime.pauseOnMinimize);
+	mCoreConfigGetBoolValue(&renderer.core->config, "muteOnFocusLost", &renderer.player.runtime.muteOnFocusLost);
+	mCoreConfigGetBoolValue(&renderer.core->config, "muteOnMinimize", &renderer.player.runtime.muteOnMinimize);
+	renderer.player.runtime.focused = true;
+
 	mStandardLoggerInit(&_logger);
 	mStandardLoggerConfig(&_logger, &renderer.core->config);
 	mLogSetDefaultLogger(&_logger.d);
@@ -236,7 +267,7 @@ int mSDLRun(struct mSDLRenderer* renderer, struct mArguments* args) {
 #endif
 
 	renderer->audio.samples = renderer->core->opts.audioBuffers;
-	renderer->audio.sampleRate = 44100;
+	renderer->audio.sampleRate = renderer->core->opts.sampleRate;
 	thread.logger.logger = &_logger.d;
 
 	bool didFail = !mCoreThreadStart(&thread);
