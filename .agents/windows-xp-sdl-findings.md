@@ -204,5 +204,9 @@ Para recolher dados com o Dr. Watson no XP:
 - `scripts/test-sdl-scaling.py` testa a política de fator para dimensões GBA
   e GB em saídas 4:3, 5:4 e widescreen, incluindo o fallback abaixo de 1×.
   Ativado no workflow XP. Testes locais de scaling, atalhos e rewind passaram.
-- O workflow remoto desta branch e o teste físico D3D/software no Prescott/FX
-  5200 ainda precisam de confirmação; a CI não substitui o teste no XP.
+- A run GitHub Actions `47668578367` para `3c25472` passou: os três testes
+  (scaling, atalhos, rewind), build cruzada SDL2 2.0.22, verificação PE/imports
+  XP e publicação do artefacto terminaram com sucesso em 2m28s. A anotação
+  Node.js 20 das actions é aviso, não falha.
+- Continua pendente o teste físico D3D/software no Prescott/FX 5200; a CI não
+  substitui a verificação visual no XP.
