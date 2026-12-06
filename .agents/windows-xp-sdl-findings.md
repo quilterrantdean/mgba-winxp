@@ -64,11 +64,11 @@ Assim, o build inclui suporte Direct3D, mas a escolha efetiva é automática; o 
 
 `videoSync=0/1` controla a sincronização interna dos frames do mGBA. Não força nem desativa o VSync da apresentação SDL. O pedido de VSync do renderer é feito automaticamente na primeira tentativa e há fallback sem VSync.
 
-### Fullscreen, proporção e escala inteira
+### Estado no commit 6d17883: fullscreen, proporção e escala inteira
 
-No renderer SDL desta build, a textura é desenhada para a área completa da janela. Em fullscreen, isto pode esticar a imagem à proporção do monitor. Não há, nesta versão, uma opção funcional para manter a proporção nem para escala inteira. `videoScale` controla o tamanho inicial da janela; não resolve a escala em fullscreen.
+No renderer SDL dessa revisão, a textura é desenhada para a área completa da janela. Em fullscreen, isto pode esticar a imagem à proporção do monitor. Não havia, nesse commit, uma opção funcional para manter a proporção nem para escala inteira. `videoScale` controlava o tamanho inicial da janela; não resolvia a escala em fullscreen.
 
-Para oferecer essas opções será necessário alterar o desenho SDL: calcular um retângulo de destino centrado que preserve a proporção e, se pedido, limitar a escala ao maior múltiplo inteiro possível. Só depois faz sentido expor os controlos correspondentes no INI. **Decisão desta sessão SDL-only: não implementar já** — portar só o validado (stretch) e tratar proporção/escala inteira numa sessão seguinte, com teste no hardware real.
+A decisão da portação inicial foi adiar a alteração e manter o stretch até uma sessão posterior. A continuação abaixo regista a decisão atual e a implementação SDL2.
 
 ## Crash e recolha de diagnóstico
 
@@ -87,7 +87,7 @@ Para recolher dados com o Dr. Watson no XP:
 
 1. ~~Usar uma base mGBA limpa e atualizada e portar seletivamente só XP/SDL.~~ Feito nesta branch.
 2. ~~Remover do workflow Qt/bibliotecas/ficheiros Qt; um só workflow SDL.~~ Feito: `.github/workflows/windows-xp-sdl-prescott.yml`, artefacto `mgba-sdl-windows-xp-i686-prescott` só com `mgba-sdl.exe`.
-3. Implementar e testar proporção e escala inteira em fullscreen antes de anunciar essas opções no INI. (Adiado por decisão: só o validado nesta sessão.)
+3. Proporção/escala inteira foram adiadas na portação inicial; a implementação da continuação está em `src/platform/sdl/sw-sdl2.c` e deve ser validada pela CI e no hardware XP antes de anunciar o comportamento como confirmado.
 4. Testar no equipamento: arranque, Direct3D e fallback software, fullscreen, som, teclado/controlador, fast-forward, focus/minimização, save/load e encerramento sem crash.
 5. Guardar o log do Dr. Watson e, se necessário, o dump da reprodução do crash.
 6. Se esta branch for fundida para `master`, retirar o filtro `branches:` do trigger `push` do workflow para ele voltar a correr em pushes para master.
@@ -183,3 +183,26 @@ Para recolher dados com o Dr. Watson no XP:
 - `SDL_QUIT` pela cruz não chama load. Não foi reproduzida a origem exata
   desse caso na máquina; a proteção contra teclas em fila cobre apenas
   eventos posteriores ao pedido de fecho. Confirmar com build corrigida.
+
+
+## Continuação SDL2: proporção e integer scaling
+
+- A branch ativa foi fast-forwarded de `134f589` para `6d17883`; a branch
+  de origem continua intacta. Esta implementação fica apenas na continuação.
+- Decisões do utilizador: funcionar em várias resoluções sem modo hardcoded;
+  escala inteira uniforme (mesmo fator X/Y); proporção e integer scaling
+  ligados por omissão; se nem 1× couber, reduzir proporcionalmente; usar
+  `SDL_RenderSetLogicalSize` / `SDL_RenderSetIntegerScale`.
+- `sw-sdl2.c` consulta o tamanho da textura e a saída atual do renderer.
+  Recalcula o integer scale após eventos de resize/fullscreen. Se a saída for
+  menor que a textura, desliga temporariamente integer scaling para manter
+  o logical size e obter downscale fracionário. Limpa a saída a preto antes
+  de desenhar, para as barras ficarem estáveis.
+- `main.c` define os defaults para SDL2 >= 2.0.5; o INI distribuído explicita
+  `lockAspectRatio=1` e `lockIntegerScaling=1`. Ambos desligados mantêm stretch;
+  integer ligado implica proporção.
+- `scripts/test-sdl-scaling.py` testa a política de fator para dimensões GBA
+  e GB em saídas 4:3, 5:4 e widescreen, incluindo o fallback abaixo de 1×.
+  Ativado no workflow XP. Testes locais de scaling, atalhos e rewind passaram.
+- O workflow remoto desta branch e o teste físico D3D/software no Prescott/FX
+  5200 ainda precisam de confirmação; a CI não substitui o teste no XP.

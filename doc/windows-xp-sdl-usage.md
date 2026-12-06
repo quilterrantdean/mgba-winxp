@@ -210,10 +210,21 @@ Não alterar simultaneamente muitas opções: guardar uma cópia do INI.
 ## 7. Fullscreen e problemas persistentes
 
 Ctrl+F usa `SDL_SetWindowFullscreen` em modo desktop: não é uma mudança
-exclusiva de resolução. A imagem continua esticada; esta build não acrescenta
-lock de proporção/escala inteira. `fullscreen=1` permite iniciar já em
-fullscreen; `fullscreen=0` inicia em janela. `videoScale` (1–16) controla o
-tamanho inicial se não houver multiplicador na linha de comandos.
+exclusiva de resolução. O renderer SDL2 usa as dimensões nativas do frame como
+logical size e adapta o desenho à saída atual da janela/monitor. O comportamento
+distribuído é `lockAspectRatio=1` e `lockIntegerScaling=1`: escolhe um único
+fator inteiro para X e Y, centra a imagem e deixa barras pretas quando necessário.
+Se nem 1× couber, desativa temporariamente a escala inteira e reduz a imagem
+proporcionalmente para mostrar o frame completo. O cálculo é atualizado ao
+alternar fullscreen ou ao receber uma alteração de tamanho; não depende de uma
+resolução de desktop fixa.
+
+`lockAspectRatio=1` com `lockIntegerScaling=0` mantém a proporção com escala
+fracionária. `lockIntegerScaling=1` implica proporção e usa o maior fator inteiro
+que cabe. Para voltar ao stretch, definir ambos como 0. `fullscreen=1` permite
+iniciar já em fullscreen; `fullscreen=0` inicia em janela. `videoScale` (1–16)
+continua a controlar apenas o tamanho inicial se não houver multiplicador na
+linha de comandos.
 
 Antes da correção, Num Lock/Caps Lock faziam Ctrl+F e Ctrl+P/N/R ser ignorados.
 Na build antiga, desligar ambos é um teste/contorno imediato. Na nova, se a
@@ -259,7 +270,9 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `bios`, `gba.bios`, `gb.bios`, `gbc.bios`, `sgb.bios` (comentados) | Caminhos opcionais de BIOS; preferir absolutos para evitar ambiguidade |
 | `sgb.borders=1` | Bordas Super Game Boy quando aplicáveis; não é controlo de proporção do renderer SDL |
 | `fullscreen=0` | Estado inicial da janela; Ctrl+F altera só a sessão |
-| `videoScale=1` | Multiplicador inicial 1–16, se não sobreposto pelo multiplicador da linha de comandos |
+| `videoScale=1` | Multiplicador inicial 1–16, se não sobreposto pelo multiplicador da linha de comandos; não define escala fullscreen |
+| `lockAspectRatio=1` | Preserva a proporção nativa do frame; ajusta e centra a imagem com barras pretas se necessário |
+| `lockIntegerScaling=1` | Usa um único fator inteiro em X/Y quando cabe; implica proporção e reduz proporcionalmente se nem 1× couber |
 | `width`, `height` (comentados) | Dimensões de configuração; com videoScale ativo o código recalcula-as a partir da resolução base |
 | `sampleRate=44100` | Frequência de áudio pedida ao SDL; SDL pode negociar outra frequência |
 | `audioBuffers=1024` | Amostras pedidas por buffer de áudio; há negociação SDL e buffering adicional, não é uma latência exata |
@@ -285,9 +298,10 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `gb.pal[0]`…`gb.pal[11]` (comentados) | Entradas de paleta RGB opcionais; não são cores do renderer Windows |
 
 As preferências de modelo GB podem ser afetadas por overrides de cartucho.
-Filtragem/blending OpenGL, shaders e controlos de proporção/escala inteira
-não fazem parte deste perfil SDL sem OpenGL. Os bindings de comando e
-teclado são secções separadas, não opções de `[ports.sdl]`.
+Filtragem/blending OpenGL e shaders não fazem parte deste perfil SDL sem
+OpenGL; proporção e escala inteira são aplicadas pelo renderer SDL2 através
+das opções descritas acima. Os bindings de comando e teclado são secções
+separadas, não opções de `[ports.sdl]`.
 
 ## 9. Origem da informação (código, não atalhos Qt)
 

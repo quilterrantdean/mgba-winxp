@@ -2,11 +2,12 @@
 
 O workflow [`.github/workflows/windows-xp-sdl-prescott.yml`](../.github/workflows/windows-xp-sdl-prescott.yml)
 compila um pacote portátil **apenas com o frontend SDL** para Windows XP
-de 32 bits. É o **único** workflow XP desta branch
-(`arena/cd0b18d6-mgba-winxp`): o workflow combinado Qt+SDL da sessão
-anterior (`windows-xp-prescott.yml`, branch `arena/f3c77b09-mgba-winxp`)
-não foi portado, para não correr uma build Qt desnecessária. O artefacto
-fica disponível no separador **Actions** como
+de 32 bits. É o **único** workflow XP da linha SDL-only; os pushes são
+observados na branch estável de origem (`arena/cd0b18d6-mgba-winxp`) e na
+continuação ativa (`arena/80a73a0d-mgba-winxp`). O workflow combinado Qt+SDL
+da sessão anterior (`windows-xp-prescott.yml`, branch
+`arena/f3c77b09-mgba-winxp`) não foi portado, para não correr uma build Qt
+desnecessária. O artefacto fica disponível no separador **Actions** como
 `mgba-sdl-windows-xp-i686-prescott`.
 
 Para utilização, atalhos, pastas e diagnóstico: **[guia de utilização SDL](windows-xp-sdl-usage.md)**.
@@ -26,21 +27,22 @@ screenshot, manter Tab ativa fast-forward e manter F10 ativa rewind
 Soltar Tab/F10 termina a ação; Ctrl+P retoma após pausa ou frame advance.
 Ctrl+N ou Backslash avança um frame e pausa. F11 não tem ação nesta build.
 
-## Decisões desta branch (acordadas antes de portar)
+## Decisões da portação inicial (commit 6d17883)
 
 - **Base limpa:** `master` atual (`134f589`, já atualizado com o upstream),
   com portação seletiva das correções XP/SDL da branch de referência —
   sem merge dessa branch e sem alterações Qt.
-- **Sem código novo de vídeo:** mantém-se o comportamento validado —
-  imagem esticada à janela, sem lock de proporção nem escala inteira.
-  Proporção/escala inteira ficam para uma sessão seguinte, depois de
-  teste no hardware real (ver `.agents/windows-xp-sdl-findings.md`).
+- **Vídeo nessa revisão:** mantém-se o comportamento validado — imagem
+  esticada à janela, sem lock de proporção nem escala inteira. A decisão
+  foi adiar a alteração para uma sessão seguinte e teste no hardware real;
+  esta política foi revista na continuação posterior descrita abaixo.
 - **Renderer automático, sem opção no INI:** tenta Direct3D acelerado
   com VSync, depois acelerado sem VSync, depois software.
 - **Nome:** executável `mgba-sdl.exe`; artefacto
   `mgba-sdl-windows-xp-i686-prescott`.
-- **Um só workflow**, limitado por `push` a esta branch (+ `pull_request`
-  e `workflow_dispatch`). Se a branch for fundida para `master`, retirar
+- **Um só workflow XP**, limitado inicialmente por `push` à branch de origem
+  (+ `pull_request` e `workflow_dispatch`). A continuação ativa acrescentou
+  também a sua branch ao filtro. Se a linha for fundida para `master`, retirar
   o filtro `branches:` do trigger `push`.
 
 ## Alvo e compatibilidade
@@ -83,7 +85,8 @@ teclado nomeados em `[gba.input.SDLK]` e de controlador SDL2 em
 `[gba.input.SDLC]`. O código SDL lê ainda `videoScale` (1–16, se não vier
 da linha de comandos), `sampleRate`, volume/mute e fast-forward ao
 segurar Tab, flags de dados extra dos save states, e pause/mute ao
-perder o foco/minimizar.
+perder o foco/minimizar. O INI distribuído ativa `lockAspectRatio=1` e
+`lockIntegerScaling=1` no renderer SDL2.
 
 ## Vídeo, renderer e VSync
 
@@ -100,9 +103,20 @@ sincronização interna dos frames do mGBA, **não** o VSync da apresentação.
 O loop SDL2 agora tenta suspender/restaurar o VSync de apresentação durante
 Tab (SDL 2.0.18+), se o renderer o tinha ativo. Falhas do driver são registadas.
 
-Em fullscreen a textura ocupa a janela toda, pelo que a imagem pode
-esticar à proporção do monitor. Não há lock de proporção nem escala
-inteira nesta build (decisão acima).
+O fullscreen continua borderless (`SDL_WINDOW_FULLSCREEN_DESKTOP`) e não
+muda a resolução do desktop. O renderer SDL2 usa a dimensão da textura como
+logical size e consulta a saída atual do renderer; por isso não depende de
+uma resolução fixa. Por omissão, `lockAspectRatio=1` e `lockIntegerScaling=1`
+selecionam o maior fator inteiro **uniforme** que cabe, centrado com barras
+pretas. Se nem 1× couber, o frontend mantém o logical size e desativa o
+integer scale para reduzir proporcionalmente. As opções são recalculadas ao
+alternar fullscreen ou receber um evento de alteração de tamanho.
+
+`videoScale` continua a definir o tamanho inicial da janela, não a escala em
+fullscreen. Com `lockAspectRatio=1` e `lockIntegerScaling=0`, o ajuste de
+proporção usa escala fracionária; com ambos em 0, a textura volta a ocupar toda
+a saída. A build CI verifica a compilação, mas o comportamento dos drivers
+Direct3D/software ainda precisa de confirmação no Prescott/FX 5200.
 
 ## Verificação e limitações
 

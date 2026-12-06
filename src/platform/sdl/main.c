@@ -60,6 +60,10 @@ int main(int argc, char** argv) {
 		.sampleRate = 44100,
 		.videoSync = false,
 		.audioSync = true,
+#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
+		.lockAspectRatio = true,
+		.lockIntegerScaling = true,
+#endif
 		.volume = 0x100,
 		.logLevel = mLOG_WARN | mLOG_ERROR | mLOG_FATAL,
 	};

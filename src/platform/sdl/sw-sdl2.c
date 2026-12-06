@@ -4,6 +4,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "main.h"
+#include "sdl-scaling.h"
 
 #include <mgba/core/core.h>
 #include <mgba/core/thread.h>
@@ -12,6 +13,49 @@
 static bool mSDLSWInit(struct mSDLRenderer* renderer);
 static void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user);
 static void mSDLSWDeinit(struct mSDLRenderer* renderer);
+
+#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
+static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
+	int textureWidth, textureHeight;
+	if (SDL_QueryTexture(renderer->sdlTex, NULL, NULL, &textureWidth, &textureHeight) != 0 ||
+	    textureWidth <= 0 || textureHeight <= 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not query software renderer texture size: %s", SDL_GetError());
+		return;
+	}
+
+	int outputWidth, outputHeight;
+	if (SDL_GetRendererOutputSize(renderer->sdlRenderer, &outputWidth, &outputHeight) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not query software renderer output size: %s", SDL_GetError());
+		SDL_GetWindowSize(renderer->window, &outputWidth, &outputHeight);
+	}
+	if (outputWidth <= 0 || outputHeight <= 0) {
+		return;
+	}
+
+	bool useLogicalSize = renderer->lockAspectRatio || renderer->lockIntegerScaling;
+	bool useIntegerScale = renderer->lockIntegerScaling &&
+		mSDLSWIntegerScaleFactor(outputWidth, outputHeight, textureWidth, textureHeight) > 0;
+
+	// Integer scaling requires a logical size. Turn it off before changing or
+	// disabling the logical viewport; re-enable only when a whole-number scale
+	// of at least 1x fits. Smaller outputs then use SDL's proportional fit.
+	if (SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_FALSE) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not disable integer scaling: %s", SDL_GetError());
+		SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0);
+		return;
+	}
+	if (SDL_RenderSetLogicalSize(renderer->sdlRenderer,
+			useLogicalSize ? textureWidth : 0,
+			useLogicalSize ? textureHeight : 0) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not set software renderer logical size: %s", SDL_GetError());
+		SDL_RenderSetLogicalSize(renderer->sdlRenderer, 0, 0);
+		return;
+	}
+	if (useIntegerScale && SDL_RenderSetIntegerScale(renderer->sdlRenderer, SDL_TRUE) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not enable integer scaling: %s", SDL_GetError());
+	}
+}
+#endif
 
 void mSDLSWCreate(struct mSDLRenderer* renderer) {
 	renderer->init = mSDLSWInit;
@@ -59,6 +103,10 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	if (!renderer->sdlTex) {
 		return false;
 	}
+	SDL_SetRenderDrawColor(renderer->sdlRenderer, 0, 0, 0, 255);
+#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	mSDLSWUpdateLogicalSize(renderer);
+#endif
 	int stride;
 #if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (!SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride)) {
@@ -88,6 +136,12 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 		while (SDL_PollEvent(&event)) {
 			mSDLHandleEvent(context, &renderer->player, &event);
 		}
+		if (renderer->player.windowUpdated) {
+			renderer->player.windowUpdated = 0;
+#if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
+			mSDLSWUpdateLogicalSize(renderer);
+#endif
+		}
 
 		// Core audio/video sync and SDL presentation VSync are independent.
 		// Disable presentation throttling too while Tab is held.
@@ -106,6 +160,7 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 
 		if (mCoreSyncWaitFrameStart(&context->impl->sync)) {
 			SDL_UnlockTexture(renderer->sdlTex);
+			SDL_RenderClear(renderer->sdlRenderer);
 			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex, 0, 0);
 			SDL_RenderPresent(renderer->sdlRenderer);
 			int stride;

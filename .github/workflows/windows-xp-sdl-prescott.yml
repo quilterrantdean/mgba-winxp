@@ -1,6 +1,6 @@
 name: Windows XP SDL 32-bit (Pentium 4 Prescott)
 
-# SDL-only XP workflow for this branch (arena/cd0b18d6-mgba-winxp).
+# SDL-only XP workflow for the stable source branch and its active continuation.
 # This is intentionally the ONLY XP workflow in this branch: the former
 # combined Qt+SDL workflow (windows-xp-prescott.yml on
 # arena/f3c77b09-mgba-winxp) is not ported here, so no Qt build runs
@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - arena/cd0b18d6-mgba-winxp
+      - arena/80a73a0d-mgba-winxp
   pull_request:
   workflow_dispatch:
 
@@ -36,6 +37,9 @@ jobs:
 
       - name: Test SDL2 shortcut dispatch
         run: python3 scripts/test-sdl-shortcuts.py
+
+      - name: Test SDL scaling policy
+        run: python3 scripts/test-sdl-scaling.py
 
       - name: Test rewind history and byte-tail patches with sanitizers
         run: python3 scripts/test-rewind.py
@@ -389,8 +393,11 @@ jobs:
           vsync, then without) and falls back to software rendering, so an
           OpenGL-capable GPU is not required. There is no config.ini option
           to choose the renderer; videoSync is mGBA's internal frame sync,
-          not the renderer's vsync. The picture is stretched to the window
-          size (no aspect-ratio lock in this build).
+          not the renderer's vsync. By default, the SDL2 renderer preserves
+          the frame aspect ratio and uses one integer scale for both axes,
+          centered with black bars as needed. If 1x does not fit, it falls
+          back to proportional fractional downscaling. The output size is
+          queried dynamically; no desktop resolution is hardcoded.
 
           Audio uses DirectSound when no SDL_AUDIODRIVER hint is set.
           FFmpeg, Lua scripting, Discord RPC and the debugger are omitted.
