@@ -312,6 +312,7 @@ bool mCoreAutoloadCheats(struct mCore* core) {
 bool mCoreSaveState(struct mCore* core, int slot, int flags) {
 	struct VFile* vf = mCoreGetState(core, slot, true);
 	if (!vf) {
+		mLOG(STATUS, WARN, "State %i failed to save: could not open state file", slot);
 		return false;
 	}
 	bool success = mCoreSaveStateNamed(core, vf, flags);
@@ -328,6 +329,7 @@ bool mCoreSaveState(struct mCore* core, int slot, int flags) {
 bool mCoreLoadState(struct mCore* core, int slot, int flags) {
 	struct VFile* vf = mCoreGetState(core, slot, false);
 	if (!vf) {
+		mLOG(STATUS, WARN, "State %i failed to load: state file missing or unreadable", slot);
 		return false;
 	}
 	bool success = mCoreLoadStateNamed(core, vf, flags);

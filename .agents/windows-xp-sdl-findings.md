@@ -91,3 +91,29 @@ Para recolher dados com o Dr. Watson no XP:
 4. Testar no equipamento: arranque, Direct3D e fallback software, fullscreen, som, teclado/controlador, fast-forward, focus/minimização, save/load e encerramento sem crash.
 5. Guardar o log do Dr. Watson e, se necessário, o dump da reprodução do crash.
 6. Se esta branch for fundida para `master`, retirar o filtro `branches:` do trigger `push` do workflow para ele voltar a correr em pushes para master.
+
+
+## Retorno do teste físico: F12 / ausência de .sav
+
+- Reportado no XP: F12 mostra `Failed to take screenshot`; `.sav` não é
+  criado; restantes function keys parecem não fazer nada.
+- Defeito reproduzido no parser: `separatePath("C:\roms\game.gba", ...)`
+  só reconhecia `/` e devolvia pasta `.` e basename `C:\roms\game`.
+  Os destinos de `.sav`, `.ssN` e PNG podiam assim conter um caminho
+  Windows inteiro num nome relativo, impedindo a criação dos ficheiros.
+- Corrigido em `src/util/vfs.c`: ambos os separadores no Windows, último
+  separador em caminhos mistos, raiz de drive preservada e extensão
+  procurada apenas no nome do ficheiro. POSIX continua a aceitar `\`
+  como carácter normal num nome.
+- Testes adicionados à suite VFS (`separatePaths`): 13 casos Windows / 6
+  POSIX. A função e o corpo do teste foram também compilados isoladamente
+  com GCC local, ramos Windows/POSIX, ASan/UBSan; passaram. Isto verifica
+  o parser, não executa a build Win32 nem testa permissões no XP.
+- SDL avisa agora se não conseguir abrir o battery save; save/load de
+  estados também avisa quando nem sequer consegue abrir o ficheiro.
+- Documentação corrigida: Shift+F1–F9 guarda, F1–F9 carrega; Ctrl+F é
+  fullscreen, não F11 (debugger desligado). `.sav`/estados/PNG por omissão
+  ficam junto do ROM; `portable.ini` por si só só redireciona configuração.
+- Falta repetir o teste físico com a nova build para confirmar se este
+  defeito explica o caso reportado. Se persistir, recolher comando de
+  arranque/caminho do ROM, caminhos ativos do INI e mensagens da consola.

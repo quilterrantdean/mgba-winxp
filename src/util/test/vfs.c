@@ -29,6 +29,47 @@ M_TEST_DEFINE(openNullPathWCreate) {
 }
 #endif
 
+M_TEST_DEFINE(separatePaths) {
+	const struct {
+		const char* path;
+		const char* dir;
+		const char* base;
+		const char* ext;
+	} cases[] = {
+		{ "game.gba", ".", "game", "gba" },
+		{ "roms/game.gba", "roms", "game", "gba" },
+		{ "/game.gba", "/", "game", "gba" },
+		{ "roms.v1/game", "roms.v1", "game", "" },
+		{ "roms.v1/game.rev.gba", "roms.v1", "game.rev", "gba" },
+#ifdef _WIN32
+		{ "C:\\Documents and Settings\\Player\\Desktop\\game.gba",
+		  "C:\\Documents and Settings\\Player\\Desktop", "game", "gba" },
+		{ "roms\\game.gba", "roms", "game", "gba" },
+		{ "C:\\game.gba", "C:\\", "game", "gba" },
+		{ "C:/game.gba", "C:/", "game", "gba" },
+		{ "C:\\roms/v1\\game.gba", "C:\\roms/v1", "game", "gba" },
+		{ "C:/roms\\v1/game.gba", "C:/roms\\v1", "game", "gba" },
+		{ "roms.v1\\game", "roms.v1", "game", "" },
+		{ "\\\\server\\share\\game.gba", "\\\\server\\share", "game", "gba" },
+#else
+		// A backslash is a valid filename character on POSIX.
+		{ "roms\\game.gba", ".", "roms\\game", "gba" },
+#endif
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		char dir[PATH_MAX], base[PATH_MAX], ext[PATH_MAX];
+		separatePath(cases[i].path, dir, base, ext);
+		assert_string_equal(dir, cases[i].dir);
+		assert_string_equal(base, cases[i].base);
+		assert_string_equal(ext, cases[i].ext);
+
+		separatePath(cases[i].path, NULL, base, NULL);
+		assert_string_equal(base, cases[i].base);
+		separatePath(cases[i].path, dir, NULL, NULL);
+		assert_string_equal(dir, cases[i].dir);
+	}
+}
+
 M_TEST_DEFINE(openNullMem0) {
 	struct VFile* vf = VFileFromMemory(NULL, 0);
 	assert_null(vf);
@@ -175,6 +216,7 @@ M_TEST_DEFINE(mapMemChunk) {
 }
 
 M_TEST_SUITE_DEFINE(VFS,
+	cmocka_unit_test(separatePaths),
 #ifdef ENABLE_VFS
 	cmocka_unit_test(openNullPathR),
 	cmocka_unit_test(openNullPathW),

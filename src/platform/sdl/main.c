@@ -238,7 +238,9 @@ int mSDLRun(struct mSDLRenderer* renderer, struct mArguments* args) {
 	if (!mCoreLoadFile(renderer->core, args->fname)) {
 		return 1;
 	}
-	mCoreAutoloadSave(renderer->core);
+	if (!mCoreAutoloadSave(renderer->core)) {
+		printf("Warning: Could not open battery save for '%s'. Check savegamePath and write access to the game folder.\n", args->fname);
+	}
 	mArgumentsApplyFileLoads(args, renderer->core);
 #ifdef ENABLE_SCRIPTING
 	struct mScriptBridge* bridge = mScriptBridgeCreate();

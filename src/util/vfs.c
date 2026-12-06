@@ -172,11 +172,24 @@ void separatePath(const char* path, char* dirname, char* basename, char* extensi
 	if (!path) {
 		return;
 	}
-	const char* dotPoint = strrchr(path, '.');
-	const char* separatorPoint = strnrstr(path, PATH_SEP, strlen(path));
+	const char* separatorPoint = strrchr(path, '/');
+#ifdef _WIN32
+	// PATH_SEP is "/" even on Windows, but command-line and drag-and-drop
+	// paths normally use backslashes. Never leave a directory in basename.
+	const char* backslashPoint = strrchr(path, '\\');
+	if (backslashPoint && (!separatorPoint || backslashPoint > separatorPoint)) {
+		separatorPoint = backslashPoint;
+	}
+#endif
 	if (separatorPoint) {
 		if (dirname) {
 			ptrdiff_t len = separatorPoint - path;
+#ifdef _WIN32
+			// C:/ and C:\ must stay rooted: C: alone is drive-relative.
+			if (len == 2 && path[1] == ':') {
+				++len;
+			}
+#endif
 			if (PATH_MAX <= len) {
 				len = PATH_MAX - 1;
 			} else if (!len) {
@@ -189,6 +202,9 @@ void separatePath(const char* path, char* dirname, char* basename, char* extensi
 	} else if (dirname) {
 		strcpy(dirname, ".");
 	}
+	// Only a dot in the filename denotes an extension. A dot in a parent
+	// directory would otherwise yield a negative basename length.
+	const char* dotPoint = strrchr(path, '.');
 	if (basename) {
 		size_t len;
 		if (dotPoint) {

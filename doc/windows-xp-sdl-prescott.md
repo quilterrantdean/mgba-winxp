@@ -16,8 +16,10 @@ fica disponível no separador **Actions** como
 Não há frontend Qt neste pacote: sem menus/diálogos Qt, sem DLLs Qt,
 sem `plugins/` e sem `qt.conf`. As definições fazem-se editando o
 `config.ini` ao lado do executável (ver `res/mgba-sdl-config.ini`) e
-reiniciando. Atalhos de teclado upstream: F1–F9 save/load de estados,
-Tab fast-forward, Backquote rewind, F11 fullscreen, F12 screenshot.
+reiniciando. Atalhos de teclado: **Shift+F1–F9 guarda** o estado no slot 1–9;
+**F1–F9 carrega** esse slot. **Ctrl+F** alterna fullscreen; F12 tira
+screenshot, Tab ativa fast-forward e Backquote rewind. F10/F11 não têm
+ação nesta build (debugger desativado).
 
 ## Decisões desta branch (acordadas antes de portar)
 
@@ -62,8 +64,13 @@ Perfil de features (igual ao validado na sessão anterior, só sem Qt):
 ## Configuração portátil
 
 O pacote inclui `config.ini` (de `res/mgba-sdl-config.ini`) e
-`portable.ini` (`[portable] path=.`), para manter dados/configuração na
-pasta do pacote. O modelo traz 42 opções em `[ports.sdl]`, bindings de
+`portable.ini` (`[portable] path=.`), para manter a configuração na
+pasta do pacote. Por omissão, `.sav`, estados `.ss1`–`.ss9` e screenshots
+ficam **ao lado do ROM**, não do executável. Para mudar o destino, definir
+`savegamePath`, `savestatePath` e `screenshotPath` no `[ports.sdl]`; caminhos
+relativos são resolvidos a partir da pasta da configuração. A pasta de
+destino tem de permitir escrita. O `.sav` é a memória de bateria do jogo;
+não é um save state e os atalhos F1–F9 não o substituem. O modelo traz 42 opções em `[ports.sdl]`, bindings de
 teclado nomeados em `[gba.input.SDLK]` e de controlador SDL2 em
 `[gba.input.SDLC]`. O código SDL lê ainda `videoScale` (1–16, se não vier
 da linha de comandos), `sampleRate`, volume/mute e fast-forward ao
@@ -103,3 +110,15 @@ foco/minimização, save/load e encerramento sem crash.
 O workflow publica um pacote portátil, não um instalador. O instalador
 Inno Setup existente continua a exigir Windows 7 (`MinVersion=6.1`) e
 não faz parte deste artefacto.
+
+## Correção após teste no XP: caminhos Windows
+
+Foi reportado `Failed to take screenshot` com F12 e ausência de `.sav`.
+Encontrou-se um defeito em `separatePath`: `PATH_SEP` vale `/` também no
+Windows, pelo que caminhos com `\` não eram separados corretamente e
+podiam deixar a pasta inteira no nome do ficheiro de saída. A correção
+aceita ambos os separadores no Windows, preserva raízes `C:/` / `C:\`
+e ignora pontos nas pastas ao procurar a extensão. Existem testes de
+regressão para caminhos absolutos/relativos, mistos, UNC e pastas com pontos.
+Há agora avisos quando a abertura do `.sav` ou do ficheiro de estado falha.
+É necessário repetir o teste no XP para confirmar a resolução do caso reportado.

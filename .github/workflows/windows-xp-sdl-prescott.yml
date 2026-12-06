@@ -345,12 +345,16 @@ jobs:
 
           Settings are in config.ini beside the executable. Open it with
           Notepad, edit the [ports.sdl] values, save, then restart mGBA-SDL.
-          portable.ini keeps settings/saves in this folder.
+          portable.ini keeps settings in this folder. By default, battery saves
+          (.sav), states (.ss1-.ss9) and screenshots are beside the ROM, not
+          the executable. Set savegamePath/savestatePath/screenshotPath in
+          config.ini to override this; the destination must be writable.
           Keyboard and SDL2 controller controls can be changed by name in the
           matching input sections of config.ini. There is no Qt interface,
-          menu or settings dialog in this build; use the keyboard shortcuts
-          documented upstream (F1-F9 save/load states, Tab fast-forward,
-          Backquote rewind, F11 fullscreen, F12 screenshot).
+          menu or settings dialog in this build.
+          Shift+F1-F9 saves a state; F1-F9 loads it. Ctrl+F toggles fullscreen.
+          F12 takes a screenshot; Tab is fast-forward; Backquote is rewind.
+          F10/F11 have no action in this build (debugger disabled).
 
           Target: 32-bit x86, Windows XP SP3 API level, Pentium 4
           Prescott/SSE3. The core, SDL2 2.0.22 and the MinGW runtime are
