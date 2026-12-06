@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "cursorHideDelay", 2);
 	mCoreConfigSetDefaultValue(&renderer.core->config, "sdlRenderer", "auto");
-	mCoreConfigSetDefaultIntValue(&renderer.core->config, "sdlVSync", true);
+	mCoreConfigSetDefaultIntValue(&renderer.core->config, "sdlVSync", false);
 #endif
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);

@@ -398,13 +398,13 @@ jobs:
           statically linked, so no extra DLLs are needed beyond Windows
           system DLLs.
 
-          Video: SDL normally selects accelerated Direct3D (with presentation
-          VSync, then without) and falls back to software rendering, so an
-          OpenGL-capable GPU is not required. In config.ini, sdlRenderer=auto
-          (default), direct3d or software selects the renderer; sdlVSync=1
-          (default) requests presentation VSync on accelerated renderers, and
-          sdlVSync=0 skips that request for testing. This is independent of
-          videoSync, mGBA's internal frame sync. By default, the SDL2 renderer
+          Video: SDL normally selects accelerated Direct3D and falls back to
+          software rendering, so an OpenGL-capable GPU is not required. In
+          config.ini, sdlRenderer=auto (default), direct3d or software selects
+          the renderer; sdlVSync=0 (default) disables presentation VSync on
+          accelerated renderers, while sdlVSync=1 requests it with a no-VSync
+          retry if unsupported. This is independent of videoSync, mGBA's
+          internal frame sync. By default, the SDL2 renderer
           preserves the frame aspect ratio and uses the largest integer scale
           for both axes, centered with black bars as needed. Pass -1 through -8
           or --scale X to request a fullscreen integer factor; requests larger

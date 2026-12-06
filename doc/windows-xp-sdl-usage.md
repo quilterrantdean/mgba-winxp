@@ -146,7 +146,7 @@ os botões de jogo ou com os restantes atalhos. Depois de editar, reiniciar.
 | `fpsCounterKey=F8` | Ctrl+F8 alterna o OSD durante a sessão; mudar o nome SDL da tecla para reatribuir. F8 sem Ctrl continua a ser o atalho de estado |
 | `cursorHideDelay=2` | Em fullscreen, oculta o cursor após este número de segundos sem atividade; movimento/clique/roda mostram-no. `0` desativa |
 | `sdlRenderer=auto` | `auto` usa acelerado+VSync → acelerado → software; `direct3d` força Direct3D; `software` força software. Renderer forçado indisponível gera erro, sem fallback |
-| `sdlVSync=1` | Pede VSync de apresentação SDL nos renderers acelerados; `0` inicia sem VSync. Independente de `videoSync`; fallback software não usa VSync |
+| `sdlVSync=0` | Padrão: inicia renderers acelerados sem VSync SDL; `1` pede VSync. Independente de `videoSync`; fallback software não usa VSync |
 | `audioSync=1` | Espera do core sincronizada com áudio durante execução normal |
 | `videoSync=0` | Espera interna do core baseada no ritmo dos frames desligada; **não controla o VSync SDL** |
 | `fastForwardHeldRatio=-1` | Tab retira a espera de áudio e de vídeo do core; sem limite de velocidade intencional |
@@ -163,15 +163,14 @@ A aceleração depende do trabalho que CPU/renderer conseguem fazer. Tab não
 faz o Prescott tornar-se mais rápido se já estiver no limite. Rewind tem
 custo de CPU/memória, particularmente relevante nesta máquina.
 
-`[ports.sdl] sdlRenderer=auto` tenta aceleração com VSync, aceleração sem VSync
-e depois software. `sdlVSync=1` (padrão) mantém essa tentativa; `sdlVSync=0`
-pula diretamente para aceleração sem VSync. Em `direct3d`, a preferência forçada
-faz a mesma tentativa com/sem VSync, mas não muda de driver; se falhar, o arranque
-falha em vez de cair para software. `software` força o renderer SDL software e
-não usa VSync de apresentação. `sdlVSync` é independente de `videoSync`, que
-controla a espera interna do core. `auto`, `direct3d` e `software` têm de ser
-minúsculos; valor desconhecido em `sdlRenderer` avisa e usa `auto`. OpenGL não
-está compilado nesta build XP.
+`[ports.sdl] sdlRenderer=auto` escolhe entre aceleração e software. Com
+`sdlVSync=0` (padrão), tenta aceleração sem VSync e depois software; com
+`sdlVSync=1`, tenta primeiro aceleração com VSync e repete sem ele se o driver
+recusar. `sdlRenderer=direct3d` força o driver e não cai para software se falhar;
+`software` força o renderer SDL software, sempre sem VSync de apresentação.
+`sdlVSync` é independente de `videoSync`, que controla a espera interna do core.
+`auto`, `direct3d` e `software` têm de ser minúsculos; valor desconhecido em
+`sdlRenderer` avisa e usa `auto`. OpenGL não está compilado nesta build XP.
 
 Ao entrar/sair de Tab, o backend SDL2 tenta desativar/restaurar o VSync de
 apresentação **se foi originalmente ativado**. É independente de `videoSync`.
@@ -313,7 +312,7 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `sgb.borders=1` | Bordas Super Game Boy quando aplicáveis; não é controlo de proporção do renderer SDL |
 | `fullscreen=0` | Estado inicial da janela; Ctrl+F altera só a sessão |
 | `sdlRenderer=auto` | `auto`, `direct3d` ou `software`; a seleção forçada não tenta outro renderer se falhar |
-| `sdlVSync=1` | Pede VSync SDL nos renderers acelerados; `0` desativa-o sem alterar `videoSync` |
+| `sdlVSync=0` | Padrão: sem VSync SDL nos renderers acelerados; `1` pede VSync, sem alterar `videoSync` |
 | `cursorHideDelay=2` | Segundos sem atividade do rato até ocultar o cursor em fullscreen; `0` desativa; movimento/clique/roda reexibem-no |
 | `videoScale=1` | Multiplicador inicial 1–16, se não sobreposto pelo multiplicador da linha de comandos; não define escala fullscreen |
 | `lockAspectRatio=1` | Preserva a proporção nativa do frame; ajusta e centra a imagem com barras pretas se necessário |

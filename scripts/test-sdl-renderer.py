@@ -20,7 +20,8 @@ for value in ('"auto"', '"direct3d"', '"software"', '"sdlVSync"'):
     assert value in main_source
 config = (root / 'res/mgba-sdl-config.ini').read_text()
 assert 'sdlRenderer=auto' in config
-assert 'sdlVSync=1' in config
+assert 'sdlVSync=0' in config
+assert 'mCoreConfigSetDefaultIntValue(&renderer.core->config, "sdlVSync", false)' in main_source
 
 preamble = r'''
 #include <assert.h>

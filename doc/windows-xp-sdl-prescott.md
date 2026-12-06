@@ -36,10 +36,10 @@ Ctrl+N ou Backslash avança um frame e pausa. F11 não tem ação nesta build.
   esticada à janela, sem lock de proporção nem escala inteira. A decisão
   foi adiar a alteração para uma sessão seguinte e teste no hardware real;
   esta política foi revista na continuação posterior descrita abaixo.
-- **Renderer SDL:** `sdlRenderer=auto` (padrão) tenta aceleração com VSync,
-  depois sem VSync e depois software. `sdlVSync=0` permite testar aceleração
-  sem VSync; `direct3d` ou `software` podem ser forçados no INI e a seleção
-  forçada falha sem trocar para outro backend.
+- **Renderer SDL:** `sdlRenderer=auto` (padrão) usa aceleração sem VSync
+  (`sdlVSync=0`); `sdlVSync=1` tenta primeiro com VSync. `direct3d` ou
+  `software` podem ser forçados no INI e a seleção forçada falha sem trocar
+  para outro backend.
 - **Nome:** executável `mgba-sdl.exe`; artefacto
   `mgba-sdl-windows-xp-i686-prescott`.
 - **Um só workflow XP**, limitado inicialmente por `push` à branch de origem
@@ -107,17 +107,15 @@ ficheiro, ativar ambos `logLevel=15` e `logToFile=1` e indicar em `logFile` um
 caminho absoluto gravável. Os pontos de emissão são `sw-sdl2.c` (renderer) e
 `sdl-audio.c` (backend/formato de áudio).
 
-`[ports.sdl] sdlRenderer=auto` mantém a ordem: acelerado+VSync, acelerado sem
-VSync, depois software. `sdlVSync=1` (padrão) pede VSync SDL nos renderers
-acelerados; `sdlVSync=0` salta a tentativa com VSync e cria o renderer acelerado
-sem ele. Com Direct3D forçado, uma falha da tentativa VSync também é repetida
-sem mudar de driver; uma seleção forçada indisponível/falhada gera erro, sem
-fallback para outro renderer. `software` é sempre criado sem VSync de
-apresentação. O log INFO indica se o VSync de apresentação ficou ativo.
-`videoSync=0/1` controla a espera interna de frames do mGBA, não o VSync SDL.
-Durante Tab, o loop SDL2 suspende/restaura o VSync apenas se ficou ativo na
-criação (SDL 2.0.18+); falhas do driver são registadas. OpenGL não está
-compilado nesta build: SDL e mGBA têm o suporte OpenGL desligado.
+`[ports.sdl] sdlRenderer=auto` tenta aceleração e depois software.
+`sdlVSync=0` (padrão) cria o renderer acelerado sem VSync; `sdlVSync=1` tenta
+com VSync e, se o driver recusar, repete sem ele. Com Direct3D forçado, a
+seleção não muda de driver; se ambas as tentativas falharem, o arranque falha.
+`software` é sempre criado sem VSync de apresentação. O log INFO indica se o
+VSync ficou ativo. `videoSync=0/1` controla a espera interna de frames do mGBA,
+não o VSync SDL. Durante Tab, o loop SDL2 suspende/restaura o VSync apenas se
+ficou ativo na criação (SDL 2.0.18+); falhas do driver são registadas. OpenGL
+não está compilado nesta build: SDL e mGBA têm o suporte OpenGL desligado.
 
 O fullscreen continua borderless (`SDL_WINDOW_FULLSCREEN_DESKTOP`) e não
 muda a resolução do desktop. O renderer SDL2 consulta as dimensões da textura
@@ -130,9 +128,12 @@ recalculado ao alternar fullscreen ou receber um evento de tamanho.
 
 `videoScale` continua a definir apenas o tamanho inicial da janela. Com
 `lockAspectRatio=1` e `lockIntegerScaling=0`, o ajuste de proporção usa escala
-fracionária; com ambos em 0, a textura volta a ocupar toda a saída. A build CI
-verifica a compilação, mas o comportamento dos drivers Direct3D/software ainda
-precisa de confirmação no Prescott/FX 5200.
+fracionária; com ambos em 0, a textura volta a ocupar toda a saída. A CI só
+verifica compilação e imports; o utilizador reportou no XP que `auto` escolhe
+Direct3D e que `sdlVSync=0` estabiliza em 60 FPS/100% e elimina os pops de áudio.
+Com VSync ligado, reportara pops e quedas breves (~58 FPS/97%); software forçado
+ficou perto de 10 FPS/25%, com CPU a 100%. É um teste numa máquina, não valida
+outros drivers ou todo o checklist abaixo.
 
 `fpsCounter=1` (padrão) mostra FPS medido e velocidade face ao ritmo nativo
 (ex.: `59.7 FPS 100%`); usar `fpsCounter=0` para ocultar. **Ctrl+F8** alterna
@@ -158,9 +159,10 @@ executável Qt na build, e rejeita imports conhecidos posteriores ao XP,
 incluindo APIs de Vista em diante e `dwmapi.dll`. Também rejeita
 dependências não-sistema por embutir no pacote. A verificação é
 estática: o runner não arranca Windows XP e não substitui um teste na
-máquina real. Windows XP SP3 é recomendado; o teste final deve ser feito
-num Prescott com SSE3 (GeForce FX 5200 incluída): arranque, fallback
-software, fullscreen, som, teclado/controlador XInput, fast-forward,
+máquina real. Windows XP SP3 é recomendado. Já há um relato de teste físico
+que confirma seleção Direct3D e áudio limpo com `sdlVSync=0`; o checklist abaixo
+continua útil para validar os restantes casos na máquina alvo: arranque,
+software de fallback, fullscreen, teclado/controlador XInput, fast-forward,
 foco/minimização, save/load e encerramento sem crash.
 
 O workflow publica um pacote portátil, não um instalador. O instalador
