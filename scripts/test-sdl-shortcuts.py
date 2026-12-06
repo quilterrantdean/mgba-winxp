@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Exercise the actual SDL key handler with a small, deterministic C harness.
+
+No SDL window/XP runtime is emulated: this tests shortcut dispatch and state
+transitions only. The cross-build and real-hardware tests remain necessary.
+"""
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+source = (root / 'src/platform/sdl/sdl-events.c').read_text()
+start = source.index('static void _mSDLHandleKeypress(')
+end = source.index('\n#if SDL_VERSION_ATLEAST(2, 0, 0)\nstatic void _mSDLHandleControllerButton', start)
+handler = source[start:end]
+keys = ['UNKNOWN', 'TAB', 'BACKQUOTE', 'BACKSLASH', 'f', 'p', 'n', 'r'] + [f'F{i}' for i in range(1, 13)]
+preamble = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#define SDL_VERSION_ATLEAST(a,b,c) ((a) < 3)
+#define USE_PNG
+#define SDL_KEYDOWN 1
+#define SDL_KEYUP 2
+#define KMOD_CTRL 0xc0
+#define KMOD_SHIFT 0x3
+#define KMOD_NUM 0x1000
+#define KMOD_CAPS 0x2000
+#define KMOD_ALT 0x300
+#define GUI_MOD KMOD_CTRL
+#define SDL_BINDING_KEY 0
+#define SDL_WINDOW_FULLSCREEN_DESKTOP 1
+#define SDL_EVENTS 0
+#define WARN 0
+#define mLOG(...) ((void)0)
+typedef int SDL_Keycode;
+struct SDL_KeyboardEvent { int type, repeat; struct { int sym; uint16_t mod; } keysym; };
+struct Core { void (*addKeys)(struct Core*, int); void (*clearKeys)(struct Core*, int); };
+struct mCoreThread { struct Core* core; void (*frameCallback)(struct mCoreThread*); };
+struct mSDLPlayer { int bindings, window, fullscreen, windowUpdated;
+    struct { int rewindKey, saveStateFlags, loadStateFlags; bool fastForward; } runtime; };
+static bool paused, rewinding;
+static int saved, loaded, screenshots, resets, failFullscreen, fullscreenCalls;
+static int mInputMapKey(int b, int t, int k) { (void)b; (void)t; (void)k; return -1; }
+static void mCoreThreadInterrupt(struct mCoreThread* c) { (void)c; }
+static void mCoreThreadContinue(struct mCoreThread* c) { (void)c; }
+static void mCoreThreadPause(struct mCoreThread* c) { (void)c; paused = true; }
+static void mCoreThreadUnpause(struct mCoreThread* c) { (void)c; paused = false; }
+static void mCoreThreadTogglePause(struct mCoreThread* c) { (void)c; paused = !paused; }
+static void mCoreThreadReset(struct mCoreThread* c) { (void)c; ++resets; }
+static void _pauseAfterFrame(struct mCoreThread* c) { c->frameCallback = NULL; paused = true; }
+static void mCoreThreadSetRewinding(struct mCoreThread* c, bool b) { (void)c; rewinding = b; }
+static void _mSDLSetFastForward(struct mCoreThread* c, struct mSDLPlayer* p, bool b) { (void)c; p->runtime.fastForward = b; }
+static int SDL_SetWindowFullscreen(int w, int f) { (void)w; (void)f; ++fullscreenCalls; return failFullscreen; }
+static void mCoreTakeScreenshot(struct Core* c) { (void)c; ++screenshots; }
+static void mCoreSaveState(struct Core* c, int n, int f) { (void)c; (void)f; saved = n; }
+static void mCoreLoadState(struct Core* c, int n, int f) { (void)c; (void)f; loaded = n; }
+'''
+enum = 'enum { ' + ', '.join('SDLK_' + k for k in keys) + ' };\n'
+tests = r'''
+static struct Core core;
+static struct mCoreThread thread = { .core = &core };
+static struct mSDLPlayer player;
+static void key(int code, int mods, int type, int repeat) {
+    struct SDL_KeyboardEvent e = { .type=type, .repeat=repeat, .keysym={code, mods} };
+    _mSDLHandleKeypress(&thread, &player, &e);
+}
+int main(void) {
+    player.runtime.rewindKey = SDLK_F10;
+    const int locks[] = {0, KMOD_NUM, KMOD_CAPS, KMOD_NUM | KMOD_CAPS};
+    for (unsigned i = 0; i < sizeof(locks)/sizeof(*locks); ++i) {
+        key(SDLK_f, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(player.fullscreen);
+        key(SDLK_f, KMOD_CTRL | locks[i], SDL_KEYDOWN, 1);
+        assert(player.fullscreen); // no repeat toggling
+        key(SDLK_f, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(!player.fullscreen);
+        key(SDLK_n, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(thread.frameCallback && !paused);
+        thread.frameCallback(&thread);
+        assert(paused);
+        key(SDLK_p, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(!paused && !thread.frameCallback);
+        key(SDLK_p, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(paused);
+        key(SDLK_p, KMOD_CTRL | locks[i], SDL_KEYDOWN, 0);
+        assert(!paused);
+        key(SDLK_F3, KMOD_SHIFT | locks[i], SDL_KEYDOWN, 0);
+        assert(saved == 3);
+        key(SDLK_F3, locks[i], SDL_KEYDOWN, 0);
+        assert(loaded == 3);
+    }
+    failFullscreen = -1;
+    key(SDLK_f, KMOD_CTRL, SDL_KEYDOWN, 0);
+    assert(!player.fullscreen);
+    failFullscreen = 0;
+    int count = fullscreenCalls;
+    key(SDLK_f, KMOD_CTRL | KMOD_ALT, SDL_KEYDOWN, 0);
+    assert(fullscreenCalls == count);
+    key(SDLK_TAB, 0, SDL_KEYDOWN, 0); assert(player.runtime.fastForward);
+    key(SDLK_TAB, 0, SDL_KEYDOWN, 1); assert(player.runtime.fastForward);
+    key(SDLK_TAB, 0, SDL_KEYUP, 0); assert(!player.runtime.fastForward);
+    key(SDLK_F10, 0, SDL_KEYDOWN, 0); assert(rewinding);
+    key(SDLK_F10, 0, SDL_KEYUP, 0); assert(!rewinding);
+    key(SDLK_BACKSLASH, 0, SDL_KEYDOWN, 0);
+    assert(thread.frameCallback);
+    thread.frameCallback(&thread); assert(paused);
+    key(SDLK_p, KMOD_CTRL | KMOD_NUM, SDL_KEYDOWN, 0); assert(!paused);
+    key(SDLK_F12, 0, SDL_KEYDOWN, 0);
+    key(SDLK_F12, 0, SDL_KEYDOWN, 1); assert(screenshots == 1);
+    key(SDLK_r, KMOD_CTRL, SDL_KEYDOWN, 0); assert(resets == 1);
+    puts("SDL2 shortcut dispatch PASS (lock modifiers, holds, repeat, pause/step, fullscreen failure, states)");
+}
+'''
+with tempfile.TemporaryDirectory() as directory:
+    cfile = Path(directory) / 'shortcuts.c'
+    binary = Path(directory) / 'shortcuts'
+    cfile.write_text(preamble + enum + handler + tests)
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=c99', '-Wall', '-Wextra', '-Werror', str(cfile), '-o', str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)

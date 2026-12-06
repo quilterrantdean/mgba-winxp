@@ -9,6 +9,9 @@ não foi portado, para não correr uma build Qt desnecessária. O artefacto
 fica disponível no separador **Actions** como
 `mgba-sdl-windows-xp-i686-prescott`.
 
+Para utilização, atalhos, pastas e diagnóstico: **[guia de utilização SDL](windows-xp-sdl-usage.md)**.
+O mesmo guia é incluído como `GUIA.txt` no pacote (UTF-8 com BOM/CRLF para o Notepad XP).
+
 ## Frontend incluído
 
 - `mgba-sdl.exe` — frontend SDL2 independente. É o único executável do pacote.
@@ -18,8 +21,10 @@ sem `plugins/` e sem `qt.conf`. As definições fazem-se editando o
 `config.ini` ao lado do executável (ver `res/mgba-sdl-config.ini`) e
 reiniciando. Atalhos de teclado: **Shift+F1–F9 guarda** o estado no slot 1–9;
 **F1–F9 carrega** esse slot. **Ctrl+F** alterna fullscreen; F12 tira
-screenshot, Tab ativa fast-forward e Backquote rewind. F10/F11 não têm
-ação nesta build (debugger desativado).
+screenshot, manter Tab ativa fast-forward e manter F10 ativa rewind
+(`rewindKey=F10` no novo INI; sem a opção, o fallback é Backquote).
+Soltar Tab/F10 termina a ação; Ctrl+P retoma após pausa ou frame advance.
+Ctrl+N ou Backslash avança um frame e pausa. F11 não tem ação nesta build.
 
 ## Decisões desta branch (acordadas antes de portar)
 
@@ -65,12 +70,15 @@ Perfil de features (igual ao validado na sessão anterior, só sem Qt):
 
 O pacote inclui `config.ini` (de `res/mgba-sdl-config.ini`) e
 `portable.ini` (`[portable] path=.`), para manter a configuração na
-pasta do pacote. Por omissão, `.sav`, estados `.ss1`–`.ss9` e screenshots
-ficam **ao lado do ROM**, não do executável. Para mudar o destino, definir
-`savegamePath`, `savestatePath` e `screenshotPath` no `[ports.sdl]`; caminhos
-relativos são resolvidos a partir da pasta da configuração. A pasta de
-destino tem de permitir escrita. O `.sav` é a memória de bateria do jogo;
-não é um save state e os atalhos F1–F9 não o substituem. O modelo traz 42 opções em `[ports.sdl]`, bindings de
+pasta do pacote. O INI distribuído define caminhos ativos `savegamePath=.\Saves`,
+`savestatePath=.\States`, `screenshotPath=.\Screenshots`, `patchPath=.\Patches`
+e `cheatsPath=.\Cheats`: os dados ficam **na pasta do emulador**, não na do
+ROM. As cinco pastas são incluídas no pacote. Caminhos relativos são
+resolvidos a partir da pasta da configuração; é necessária permissão de escrita.
+Se estes paths forem removidos/comentados, o comportamento upstream volta
+à pasta do ROM. Saves antigos não são movidos automaticamente.
+O `.sav` é a memória de bateria do jogo, não um save state.
+O modelo inclui bindings de
 teclado nomeados em `[gba.input.SDLK]` e de controlador SDL2 em
 `[gba.input.SDLC]`. O código SDL lê ainda `videoScale` (1–16, se não vier
 da linha de comandos), `sampleRate`, volume/mute e fast-forward ao
@@ -89,6 +97,8 @@ Não há opção no `config.ini` para escolher Direct3D/OpenGL/software:
 o frontend usa `SDL_CreateRenderer` com seleção automática e fallbacks
 (acelerado+vsync → acelerado → software). `videoSync=0/1` controla a
 sincronização interna dos frames do mGBA, **não** o VSync da apresentação.
+O loop SDL2 agora tenta suspender/restaurar o VSync de apresentação durante
+Tab (SDL 2.0.18+), se o renderer o tinha ativo. Falhas do driver são registadas.
 
 Em fullscreen a textura ocupa a janela toda, pelo que a imagem pode
 esticar à proporção do monitor. Não há lock de proporção nem escala
@@ -122,3 +132,23 @@ e ignora pontos nas pastas ao procurar a extensão. Existem testes de
 regressão para caminhos absolutos/relativos, mistos, UNC e pastas com pontos.
 Há agora avisos quando a abertura do `.sav` ou do ficheiro de estado falha.
 É necessário repetir o teste no XP para confirmar a resolução do caso reportado.
+
+## Retorno do teste físico: caminhos relativos e atalhos
+
+O utilizador confirmou que os cinco paths relativos junto do emulador
+funcionam; passaram a ser o perfil distribuído. Isto não comprova por si
+só a origem do problema anterior do parser.
+
+A leitura de `_mSDLHandleKeypress` revelou que Num Lock/Caps Lock impediam
+a condição de Ctrl+F/P/N/R: agora são ignorados. As chamadas de fullscreen
+SDL2 têm verificação do resultado. Comandos de uma só pressão ignoram
+repetição automática. Foi acrescentado `rewindKey` para evitar a confusão
+Backquote/Backslash em layouts PT; F10 é a escolha do INI distribuído.
+A perda de foco/minimização também cancela rewind. O loop SDL2 tenta
+retirar/restaurar o VSync de apresentação ao entrar/sair de fast-forward.
+
+`python3 scripts/test-sdl-shortcuts.py` testa o handler real com stubs:
+Ctrl com todos os estados Num/Caps, fullscreen com erro, hold/release,
+repetição, save/load, screenshot, reset e pausa/frame advance/retomar.
+Não executa SDL, a máquina emulada ou o driver: o teste físico continua
+necessário. Este teste corre no único workflow existente antes da build.

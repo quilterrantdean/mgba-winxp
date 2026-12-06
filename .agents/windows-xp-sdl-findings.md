@@ -117,3 +117,24 @@ Para recolher dados com o Dr. Watson no XP:
 - Falta repetir o teste físico com a nova build para confirmar se este
   defeito explica o caso reportado. Se persistir, recolher comando de
   arranque/caminho do ROM, caminhos ativos do INI e mensagens da consola.
+
+
+## Retorno seguinte: pastas junto do emulador, Ctrl/Tab/rewind
+
+- Utilizador confirmou funcionamento com os cinco paths `.\Saves`,
+  `.\States`, `.\Screenshots`, `.\Patches`, `.\Cheats`. Agora são ativos
+  no modelo e as pastas incluídas no ZIP. Não migrar nem apagar saves antigos.
+- Leitura do handler: Num/Caps Lock bloqueavam Ctrl+F/P/N/R; corrigido
+  removendo esses bits antes do teste de modificadores. Comandos one-shot
+  deixam de repetir ao manter tecla; fullscreen verifica retorno SDL2.
+- Backslash é frame advance e pausa, Backquote era rewind. Novo `rewindKey`
+  configurável, F10 no modelo; fallback Backquote sem opção. Ctrl+P retoma
+  após frame advance, cancelando callback pendente. Perda de foco cancela rewind.
+- Tab já removia espera do core, mas renderer mantinha VSync. Agora loop
+  SDL2 tenta suspender/restaurar VSync de apresentação (se originalmente ativo)
+  e regista falhas; desempenho/driver XP ainda não confirmados.
+- Novo guia detalhado `doc/windows-xp-sdl-usage.md`, referências explícitas
+  a funções/código, copiado para `GUIA.txt` BOM/CRLF no pacote. Corrigidas
+  as instruções de pastas, atalhos, holds/releases e recuperação de pausa.
+- Teste `scripts/test-sdl-shortcuts.py`: compila handler real com stubs,
+  verifica dispatcher SDL2; incluído no workflow único. Não simula driver/XP.

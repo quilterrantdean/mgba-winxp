@@ -196,7 +196,8 @@ Please note that this build of mGBA for Windows is not suitable for distribution
 ##### Windows XP (32-bit)
 
 For the legacy x86 profile targeting Windows XP and Pentium 4 Prescott, see the
-[Windows XP SDL build notes](doc/windows-xp-sdl-prescott.md). The single
+[Windows XP SDL build notes](doc/windows-xp-sdl-prescott.md) and
+[Portuguese SDL usage guide](doc/windows-xp-sdl-usage.md) (also shipped as `GUIA.txt`). The single
 SDL-only GitHub Actions workflow on this branch produces a portable SDL2 build
 (`mgba-sdl.exe`) and validates its PE architecture/imports. There is no Qt XP
 workflow on this branch.

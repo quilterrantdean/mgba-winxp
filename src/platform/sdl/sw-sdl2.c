@@ -77,10 +77,31 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 	struct mCoreThread* context = user;
 	SDL_Event event;
+	bool fastForward = false;
+#if SDL_VERSION_ATLEAST(2, 0, 18) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	SDL_RendererInfo rendererInfo;
+	bool restoreVSync = SDL_GetRendererInfo(renderer->sdlRenderer, &rendererInfo) == 0 &&
+		(rendererInfo.flags & SDL_RENDERER_PRESENTVSYNC);
+#endif
 
 	while (mCoreThreadIsActive(context)) {
 		while (SDL_PollEvent(&event)) {
 			mSDLHandleEvent(context, &renderer->player, &event);
+		}
+
+		// Core audio/video sync and SDL presentation VSync are independent.
+		// Disable presentation throttling too while Tab is held.
+		if (fastForward != renderer->player.runtime.fastForward) {
+			fastForward = renderer->player.runtime.fastForward;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+			if (!SDL_SetRenderVSync(renderer->sdlRenderer, !fastForward)) {
+				mLOG(SDL_EVENTS, WARN, "Could not change presentation VSync: %s", SDL_GetError());
+			}
+#elif SDL_VERSION_ATLEAST(2, 0, 18)
+			if (restoreVSync && SDL_RenderSetVSync(renderer->sdlRenderer, !fastForward) != 0) {
+				mLOG(SDL_EVENTS, WARN, "Could not change presentation VSync: %s", SDL_GetError());
+			}
+#endif
 		}
 
 		if (mCoreSyncWaitFrameStart(&context->impl->sync)) {

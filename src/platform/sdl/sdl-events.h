@@ -65,6 +65,7 @@ struct mSDLPlayer {
 	int fullscreen;
 	int windowUpdated;
 	struct mSDLRuntimeSettings {
+		SDL_Keycode rewindKey;
 		float fpsTarget;
 		float fastForwardHeldRatio;
 		int volume;

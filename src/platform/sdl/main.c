@@ -129,6 +129,16 @@ int main(int argc, char** argv) {
 	}
 
 	renderer.player.runtime.fpsTarget = renderer.core->opts.fpsTarget > 0 ? renderer.core->opts.fpsTarget : 60.f;
+	renderer.player.runtime.rewindKey = SDLK_BACKQUOTE;
+	const char* rewindKey = mCoreConfigGetValue(&renderer.core->config, "rewindKey");
+	if (rewindKey) {
+		SDL_Keycode key = SDL_GetKeyFromName(rewindKey);
+		if (key != SDLK_UNKNOWN) {
+			renderer.player.runtime.rewindKey = key;
+		} else {
+			printf("Warning: Unknown rewindKey '%s'; using Backquote.\n", rewindKey);
+		}
+	}
 	renderer.player.runtime.fastForwardHeldRatio = -1.f;
 	mCoreConfigGetFloatValue(&renderer.core->config, "fastForwardHeldRatio", &renderer.player.runtime.fastForwardHeldRatio);
 	renderer.player.runtime.volume = renderer.core->opts.volume;

@@ -774,6 +774,9 @@ static void _mSDLUpdateWindowBehavior(struct mCoreThread* context, struct mSDLPl
 	if ((!sdlContext->runtime.focused || sdlContext->runtime.minimized) && sdlContext->runtime.fastForward) {
 		_mSDLSetFastForward(context, sdlContext, false);
 	}
+	if (!sdlContext->runtime.focused || sdlContext->runtime.minimized) {
+		mCoreThreadSetRewinding(context, false);
+	}
 	bool shouldPause = (!sdlContext->runtime.focused && sdlContext->runtime.pauseOnFocusLost) ||
 		(sdlContext->runtime.minimized && sdlContext->runtime.pauseOnMinimize);
 	if (shouldPause && !sdlContext->runtime.pausedByWindow) {
@@ -829,9 +832,18 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 		_mSDLSetFastForward(context, sdlContext, event->type == SDL_KEYDOWN);
 		return;
 	}
-	if (keycode == SDLK_BACKQUOTE) {
+	if (keycode == sdlContext->runtime.rewindKey) {
 		mCoreThreadSetRewinding(context, event->type == SDL_KEYDOWN);
+		return;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	// Held actions above need keyup; one-shot commands must not auto-repeat.
+	if (event->repeat) {
+		return;
+	}
+#endif
+	// Lock keys are state, not shortcut modifiers (Num Lock is common on XP).
+	modifiers &= ~(KMOD_NUM | KMOD_CAPS);
 	if (event->type == SDL_KEYDOWN) {
 		switch (keycode) {
 #ifdef ENABLE_DEBUGGERS
@@ -862,12 +874,16 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 					break;
 #elif SDL_VERSION_ATLEAST(2, 0, 0)
 				case SDLK_f:
-					SDL_SetWindowFullscreen(sdlContext->window, sdlContext->fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-					sdlContext->fullscreen = !sdlContext->fullscreen;
-					sdlContext->windowUpdated = 1;
+					if (SDL_SetWindowFullscreen(sdlContext->window, sdlContext->fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) == 0) {
+						sdlContext->fullscreen = !sdlContext->fullscreen;
+						sdlContext->windowUpdated = 1;
+					} else {
+						mLOG(SDL_EVENTS, WARN, "Fullscreen failed: %s", SDL_GetError());
+					}
 					break;
 #endif
 				case SDLK_p:
+					context->frameCallback = NULL;
 					mCoreThreadTogglePause(context);
 					break;
 				case SDLK_n:
