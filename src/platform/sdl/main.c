@@ -124,8 +124,11 @@ int main(int argc, char** argv) {
 	mArgumentsApply(&args, &subparser, 1, &renderer.core->config);
 
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "logToStdout", true);
+	mCoreConfigSetDefaultIntValue(&renderer.core->config, "fpsCounter", true);
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);
+	renderer.showFpsCounter = true;
+	mCoreConfigGetBoolValue(&renderer.core->config, "fpsCounter", &renderer.showFpsCounter);
 
 	if (!graphicsOpts.multiplier) {
 		int configuredScale;

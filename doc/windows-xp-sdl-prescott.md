@@ -118,6 +118,13 @@ fracionária; com ambos em 0, a textura volta a ocupar toda a saída. A build CI
 verifica a compilação, mas o comportamento dos drivers Direct3D/software ainda
 precisa de confirmação no Prescott/FX 5200.
 
+`fpsCounter=1` (predefinição no `config.ini` distribuído) mostra no canto
+superior esquerdo o FPS real medido e a velocidade relativa ao ritmo nativo,
+por exemplo `59.7 FPS 100%`; definir `fpsCounter=0` para ocultar e reiniciar.
+O número usa os frames emulados, por isso também acompanha o fast-forward,
+não apenas a taxa de apresentação do renderer. `fpsTarget` continua a ser
+somente o alvo de sincronização.
+
 ## Verificação e limitações
 
 A CI confirma o formato `pei-i386` do `mgba-sdl.exe`, verifica que não

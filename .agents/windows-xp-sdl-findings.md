@@ -216,3 +216,7 @@ Para recolher dados com o Dr. Watson no XP:
   se for maior que o máximo, limita ao maior fator que cabe. Sem argumento,
   mantém o máximo automático. `videoScale` do INI continua a afetar só a janela.
   Quando nem 1× cabe, mantém-se o fallback fracionário já acordado.
+- Pedido posterior: OSD SDL com FPS real e percentagem da velocidade nativa,
+  ativável por `fpsCounter` na configuração. Usar o frame counter do core para
+  medir emulação (não só apresentações); atualizar a leitura duas vezes por
+  segundo. Próximo passo: compilar/testar, rever e observar a CI XP.

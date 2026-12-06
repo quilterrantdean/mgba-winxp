@@ -60,9 +60,17 @@ struct mSDLRenderer {
 	int fullscreenScale;
 	bool fullscreenScaleSpecified;
 	SDL_Rect fullscreenScaleRect;
+	unsigned fullscreenScaleRectScale;
 	bool useFullscreenScaleRect;
+#if !SDL_VERSION_ATLEAST(3, 0, 0)
+	SDL_Texture* fpsOverlay;
+	bool fpsOverlayReady;
+	int fpsOverlayWidth;
+	int fpsOverlayHeight;
+#endif
 #endif
 
+	bool showFpsCounter;
 	bool lockAspectRatio;
 	bool lockIntegerScaling;
 	bool interframeBlending;

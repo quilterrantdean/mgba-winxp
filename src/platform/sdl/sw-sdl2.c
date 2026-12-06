@@ -5,18 +5,147 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "main.h"
 #include "sdl-scaling.h"
+#include "sdl-osd.h"
 
 #include <mgba/core/core.h>
 #include <mgba/core/thread.h>
 #include <mgba/core/version.h>
 
+#include <stdio.h>
+#include <string.h>
+
 static bool mSDLSWInit(struct mSDLRenderer* renderer);
 static void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user);
 static void mSDLSWDeinit(struct mSDLRenderer* renderer);
 
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+#define SDL_FPS_OSD_GLYPH_WIDTH 5
+#define SDL_FPS_OSD_GLYPH_HEIGHT 7
+#define SDL_FPS_OSD_GLYPH_ADVANCE 6
+#define SDL_FPS_OSD_MARGIN 3
+#define SDL_FPS_OSD_MAX_WIDTH 192
+#define SDL_FPS_OSD_HEIGHT (SDL_FPS_OSD_GLYPH_HEIGHT + SDL_FPS_OSD_MARGIN * 2)
+
+static uint8_t mSDLSWOSDGlyphRow(unsigned char glyph, unsigned row) {
+	static const uint8_t digits[10][SDL_FPS_OSD_GLYPH_HEIGHT] = {
+		{ 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E },
+		{ 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
+		{ 0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F },
+		{ 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E },
+		{ 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 },
+		{ 0x1F, 0x10, 0x10, 0x1E, 0x01, 0x01, 0x1E },
+		{ 0x0E, 0x10, 0x10, 0x1E, 0x11, 0x11, 0x0E },
+		{ 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 },
+		{ 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E },
+		{ 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x01, 0x0E },
+	};
+	if (row >= SDL_FPS_OSD_GLYPH_HEIGHT) {
+		return 0;
+	}
+	if (glyph >= '0' && glyph <= '9') {
+		return digits[glyph - '0'][row];
+	}
+	switch (glyph) {
+	case 'F': {
+		static const uint8_t rows[SDL_FPS_OSD_GLYPH_HEIGHT] = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 };
+		return rows[row];
+	}
+	case 'P': {
+		static const uint8_t rows[SDL_FPS_OSD_GLYPH_HEIGHT] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
+		return rows[row];
+	}
+	case 'S': {
+		static const uint8_t rows[SDL_FPS_OSD_GLYPH_HEIGHT] = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E };
+		return rows[row];
+	}
+	case '.':
+		return row == 6 ? 0x04 : 0;
+	case '%': {
+		static const uint8_t rows[SDL_FPS_OSD_GLYPH_HEIGHT] = { 0x19, 0x19, 0x02, 0x04, 0x08, 0x13, 0x13 };
+		return rows[row];
+	}
+	default:
+		return 0;
+	}
+}
+
+static void mSDLSWUpdateFPSOverlay(struct mSDLRenderer* renderer, double fps, double speedPercent) {
+	if (!renderer->fpsOverlay) {
+		return;
+	}
+	if (fps < 0.0) {
+		fps = 0.0;
+	} else if (fps > 9999.9) {
+		fps = 9999.9;
+	}
+	if (speedPercent < 0.0) {
+		speedPercent = 0.0;
+	} else if (speedPercent > 9999.0) {
+		speedPercent = 9999.0;
+	}
+
+	char text[32];
+	snprintf(text, sizeof(text), "%.1f FPS %.0f%%", fps, speedPercent);
+	size_t length = strlen(text);
+	size_t maxLength = (SDL_FPS_OSD_MAX_WIDTH - SDL_FPS_OSD_MARGIN * 2 + 1) / SDL_FPS_OSD_GLYPH_ADVANCE;
+	if (length > maxLength) {
+		length = maxLength;
+		text[length] = '\0';
+	}
+	int width = SDL_FPS_OSD_MARGIN * 2 + (int) (length * SDL_FPS_OSD_GLYPH_ADVANCE) - 1;
+	uint32_t pixels[SDL_FPS_OSD_MAX_WIDTH * SDL_FPS_OSD_HEIGHT];
+	memset(pixels, 0, sizeof(pixels));
+	for (int y = 0; y < SDL_FPS_OSD_HEIGHT; ++y) {
+		for (int x = 0; x < width; ++x) {
+			pixels[y * SDL_FPS_OSD_MAX_WIDTH + x] = 0xB0000000;
+		}
+	}
+	for (size_t i = 0; i < length; ++i) {
+		for (unsigned y = 0; y < SDL_FPS_OSD_GLYPH_HEIGHT; ++y) {
+			uint8_t glyphRow = mSDLSWOSDGlyphRow((unsigned char) text[i], y);
+			for (unsigned x = 0; x < SDL_FPS_OSD_GLYPH_WIDTH; ++x) {
+				if (glyphRow & (1U << (SDL_FPS_OSD_GLYPH_WIDTH - x - 1))) {
+					int pixelX = SDL_FPS_OSD_MARGIN + (int) (i * SDL_FPS_OSD_GLYPH_ADVANCE) + (int) x;
+					int pixelY = SDL_FPS_OSD_MARGIN + (int) y;
+					pixels[pixelY * SDL_FPS_OSD_MAX_WIDTH + pixelX] = 0xFFFFFFFF;
+				}
+			}
+		}
+	}
+
+	SDL_Rect updateRect = { 0, 0, width, SDL_FPS_OSD_HEIGHT };
+	if (SDL_UpdateTexture(renderer->fpsOverlay, &updateRect, pixels,
+			SDL_FPS_OSD_MAX_WIDTH * (int) sizeof(uint32_t)) != 0) {
+		mLOG(SDL_EVENTS, WARN, "Could not update FPS overlay texture: %s", SDL_GetError());
+		return;
+	}
+	renderer->fpsOverlayWidth = width;
+	renderer->fpsOverlayHeight = SDL_FPS_OSD_HEIGHT;
+	renderer->fpsOverlayReady = true;
+}
+
+static void mSDLSWDrawFPSOverlay(struct mSDLRenderer* renderer) {
+	if (!renderer->showFpsCounter || !renderer->fpsOverlay || !renderer->fpsOverlayReady) {
+		return;
+	}
+	SDL_Rect source = { 0, 0, renderer->fpsOverlayWidth, renderer->fpsOverlayHeight };
+	SDL_Rect destination = { SDL_FPS_OSD_MARGIN, SDL_FPS_OSD_MARGIN,
+		renderer->fpsOverlayWidth, renderer->fpsOverlayHeight };
+	if (renderer->useFullscreenScaleRect && renderer->fullscreenScaleRectScale > 0) {
+		int scale = (int) renderer->fullscreenScaleRectScale;
+		destination.x = renderer->fullscreenScaleRect.x + SDL_FPS_OSD_MARGIN * scale;
+		destination.y = renderer->fullscreenScaleRect.y + SDL_FPS_OSD_MARGIN * scale;
+		destination.w *= scale;
+		destination.h *= scale;
+	}
+	SDL_RenderCopy(renderer->sdlRenderer, renderer->fpsOverlay, &source, &destination);
+}
+#endif
+
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
 static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
 	renderer->useFullscreenScaleRect = false;
+	renderer->fullscreenScaleRectScale = 0;
 
 	int textureWidth, textureHeight;
 	if (SDL_QueryTexture(renderer->sdlTex, NULL, NULL, &textureWidth, &textureHeight) != 0 ||
@@ -60,6 +189,7 @@ static void mSDLSWUpdateLogicalSize(struct mSDLRenderer* renderer) {
 		renderer->fullscreenScaleRect.y = scaleRectY;
 		renderer->fullscreenScaleRect.w = scaleRectWidth;
 		renderer->fullscreenScaleRect.h = scaleRectHeight;
+		renderer->fullscreenScaleRectScale = integerScale;
 		renderer->useFullscreenScaleRect = true;
 		return;
 	}
@@ -137,6 +267,20 @@ bool mSDLSWInit(struct mSDLRenderer* renderer) {
 	if (!renderer->sdlTex) {
 		return false;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	if (renderer->showFpsCounter) {
+		renderer->fpsOverlay = SDL_CreateTexture(renderer->sdlRenderer, SDL_PIXELFORMAT_ARGB8888,
+			SDL_TEXTUREACCESS_STREAMING, SDL_FPS_OSD_MAX_WIDTH, SDL_FPS_OSD_HEIGHT);
+		if (!renderer->fpsOverlay || SDL_SetTextureBlendMode(renderer->fpsOverlay, SDL_BLENDMODE_BLEND) != 0) {
+			mLOG(SDL_EVENTS, WARN, "Could not initialize FPS overlay: %s", SDL_GetError());
+			if (renderer->fpsOverlay) {
+				SDL_DestroyTexture(renderer->fpsOverlay);
+				renderer->fpsOverlay = NULL;
+			}
+			renderer->showFpsCounter = false;
+		}
+	}
+#endif
 	SDL_SetRenderDrawColor(renderer->sdlRenderer, 0, 0, 0, 255);
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	mSDLSWUpdateLogicalSize(renderer);
@@ -160,6 +304,18 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 	struct mCoreThread* context = user;
 	SDL_Event event;
 	bool fastForward = false;
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	Uint32 fpsLastTicks = SDL_GetTicks();
+	uint32_t fpsLastFrame = renderer->core->frameCounter ? renderer->core->frameCounter(renderer->core) : 0;
+	double nativeFrameRate = 0.0;
+	if (renderer->showFpsCounter && renderer->core->frameCounter && renderer->core->frameCycles && renderer->core->frequency) {
+		int32_t frameCycles = renderer->core->frameCycles(renderer->core);
+		int32_t frequency = renderer->core->frequency(renderer->core);
+		if (frameCycles > 0 && frequency > 0) {
+			nativeFrameRate = (double) frequency / frameCycles;
+		}
+	}
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_RendererInfo rendererInfo;
 	bool restoreVSync = SDL_GetRendererInfo(renderer->sdlRenderer, &rendererInfo) == 0 &&
@@ -176,6 +332,24 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 			mSDLSWUpdateLogicalSize(renderer);
 #endif
 		}
+
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+		if (renderer->showFpsCounter && nativeFrameRate > 0.0) {
+			Uint32 currentTicks = SDL_GetTicks();
+			Uint32 elapsed = currentTicks - fpsLastTicks;
+			if (elapsed >= 500) {
+				uint32_t currentFrame = renderer->core->frameCounter(renderer->core);
+				double fps, speedPercent;
+				if (!mSDLOSDSample(currentFrame - fpsLastFrame, elapsed, nativeFrameRate, &fps, &speedPercent)) {
+					fps = 0.0;
+					speedPercent = 0.0;
+				}
+				mSDLSWUpdateFPSOverlay(renderer, fps, speedPercent);
+				fpsLastFrame = currentFrame;
+				fpsLastTicks = currentTicks;
+			}
+		}
+#endif
 
 		// Core audio/video sync and SDL presentation VSync are independent.
 		// Disable presentation throttling too while Tab is held.
@@ -197,6 +371,9 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 			SDL_RenderClear(renderer->sdlRenderer);
 			SDL_RenderCopy(renderer->sdlRenderer, renderer->sdlTex, 0,
 				renderer->useFullscreenScaleRect ? &renderer->fullscreenScaleRect : 0);
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+			mSDLSWDrawFPSOverlay(renderer);
+#endif
 			SDL_RenderPresent(renderer->sdlRenderer);
 			int stride;
 			SDL_LockTexture(renderer->sdlTex, 0, (void**) &renderer->outputBuffer, &stride);

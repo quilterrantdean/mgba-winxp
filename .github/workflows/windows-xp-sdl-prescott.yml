@@ -41,6 +41,9 @@ jobs:
       - name: Test SDL scaling policy
         run: python3 scripts/test-sdl-scaling.py
 
+      - name: Test SDL FPS/speed OSD calculations
+        run: python3 scripts/test-sdl-osd.py
+
       - name: Test rewind history and byte-tail patches with sanitizers
         run: python3 scripts/test-rewind.py
 
@@ -399,7 +402,9 @@ jobs:
           --scale X to request a fullscreen integer factor; requests larger
           than the output are clamped to fit. If 1x does not fit, it falls back
           to proportional fractional downscaling. Output size is queried
-          dynamically; no desktop resolution is hardcoded.
+          dynamically; no desktop resolution is hardcoded. An FPS/speed OSD
+          appears in the top-left by default (for example, `59.7 FPS 100%`)
+          and can be disabled with `fpsCounter=0` in config.ini.
 
           Audio uses DirectSound when no SDL_AUDIODRIVER hint is set.
           FFmpeg, Lua scripting, Discord RPC and the debugger are omitted.
