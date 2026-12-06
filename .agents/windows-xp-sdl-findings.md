@@ -224,5 +224,8 @@ Para recolher dados com o Dr. Watson no XP:
   coordenadas físicas do ecrã, usando barras pretas quando disponíveis. O OSD
   continua ligado por omissão (`fpsCounter=1`) mas pode ser desligado. O custo
   maior encontrado era limpar a saída inteira a cada frame; a revisão substitui
-  isso por preencher apenas as barras de letterbox. Ainda falta CI e validação
-  visual no Windows XP/Prescott.
+  isso por preencher apenas as barras de letterbox. Testes locais de OSD,
+  scaling (incluindo retângulos 16:10/letterbox), atalhos e rewind passaram. A
+  CI XP `47679751752` para `12d8b68` passou testes, build SDL2 2.0.22, verificações
+  PE/imports e publicação do pacote. Continua pendente validação visual num
+  Windows XP/Prescott real; não há display/ambiente XP neste sandbox.
