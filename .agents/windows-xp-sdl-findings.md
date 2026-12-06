@@ -165,3 +165,21 @@ Para recolher dados com o Dr. Watson no XP:
 - Testes no workflow único existente, guia atualizado. Falta confirmar o
   cenário reportado no XP/Prescott/FX 5200; não foi executado o ROM aqui.
   Testar com backup de saves; até lá, `rewindEnable=0` e reiniciar é contorno.
+
+
+## Confirmação de rewind no XP e aviso do slot 4 ao fechar
+
+- Após a build `25e1db0` / run `47663473898`, utilizador confirmou: "ok, funciona".
+- Novo relato: `State 4 failed to load: state file missing or unreadable`
+  ao fechar, tanto pela cruz como Alt+F4.
+- Causa demonstrável no handler para Alt+F4: o ramo de estados aceitava
+  quaisquer modificadores, usando só presença de Shift para distinguir
+  save/load. Alt+F4 podia carregar slot 4 (e Shift+Alt+F4 guardar!).
+- Corrigido: estados aceitam apenas sem modificadores ou Shift (Num/Caps
+  continuam ignorados). Handler ignora eventos de teclado após core deixar
+  de estar ativo. Avisos reais de falha de load não foram removidos.
+- Teste do handler estendido: F1–F9 com Alt/Ctrl/GUI e combinações Shift,
+  quatro estados de Num/Caps, keydown/keyup e eventos após fecho. Passa.
+- `SDL_QUIT` pela cruz não chama load. Não foi reproduzida a origem exata
+  desse caso na máquina; a proteção contra teclas em fila cobre apenas
+  eventos posteriores ao pedido de fecho. Confirmar com build corrigida.

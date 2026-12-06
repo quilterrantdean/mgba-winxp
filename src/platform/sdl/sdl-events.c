@@ -807,6 +807,10 @@ static void _mSDLUpdateWindowBehavior(struct mCoreThread* context, struct mSDLPl
 #endif
 
 static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* sdlContext, const struct SDL_KeyboardEvent* event) {
+	// SDL may still have keyboard events queued after SDL_QUIT.
+	if (!mCoreThreadIsActive(context)) {
+		return;
+	}
 	int key = -1;
 #if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_Keycode keycode = event->key;
@@ -897,6 +901,11 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 				default:
 					break;
 				}
+			}
+			// State shortcuts are F1-F9 or Shift+F1-F9 only. In particular,
+			// Alt+F4 is an OS close command, never a request to load slot 4.
+			if (modifiers & ~KMOD_SHIFT) {
+				return;
 			}
 			if (modifiers & KMOD_SHIFT) {
 				switch (keycode) {

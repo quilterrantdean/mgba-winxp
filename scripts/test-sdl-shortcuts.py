@@ -30,6 +30,7 @@ preamble = r'''
 #define KMOD_NUM 0x1000
 #define KMOD_CAPS 0x2000
 #define KMOD_ALT 0x300
+#define KMOD_GUI 0xc00
 #define GUI_MOD KMOD_CTRL
 #define SDL_BINDING_KEY 0
 #define SDL_WINDOW_FULLSCREEN_DESKTOP 1
@@ -43,7 +44,9 @@ struct mCoreThread { struct Core* core; void (*frameCallback)(struct mCoreThread
 struct mSDLPlayer { int bindings, window, fullscreen, windowUpdated;
     struct { int rewindKey, saveStateFlags, loadStateFlags; bool fastForward; } runtime; };
 static bool paused, rewinding;
-static int saved, loaded, screenshots, resets, failFullscreen, fullscreenCalls;
+static bool active = true;
+static int saved, loaded, screenshots, resets, failFullscreen, fullscreenCalls, saveCalls, loadCalls;
+static bool mCoreThreadIsActive(struct mCoreThread* c) { (void)c; return active; }
 static int mInputMapKey(int b, int t, int k) { (void)b; (void)t; (void)k; return -1; }
 static void mCoreThreadInterrupt(struct mCoreThread* c) { (void)c; }
 static void mCoreThreadContinue(struct mCoreThread* c) { (void)c; }
@@ -56,8 +59,8 @@ static void mCoreThreadSetRewinding(struct mCoreThread* c, bool b) { (void)c; re
 static void _mSDLSetFastForward(struct mCoreThread* c, struct mSDLPlayer* p, bool b) { (void)c; p->runtime.fastForward = b; }
 static int SDL_SetWindowFullscreen(int w, int f) { (void)w; (void)f; ++fullscreenCalls; return failFullscreen; }
 static void mCoreTakeScreenshot(struct Core* c) { (void)c; ++screenshots; }
-static void mCoreSaveState(struct Core* c, int n, int f) { (void)c; (void)f; saved = n; }
-static void mCoreLoadState(struct Core* c, int n, int f) { (void)c; (void)f; loaded = n; }
+static void mCoreSaveState(struct Core* c, int n, int f) { (void)c; (void)f; saved = n; ++saveCalls; }
+static void mCoreLoadState(struct Core* c, int n, int f) { (void)c; (void)f; loaded = n; ++loadCalls; }
 '''
 enum = 'enum { ' + ', '.join('SDLK_' + k for k in keys) + ' };\n'
 tests = r'''
@@ -93,6 +96,29 @@ int main(void) {
         key(SDLK_F3, locks[i], SDL_KEYDOWN, 0);
         assert(loaded == 3);
     }
+    // OS shortcuts must not become state loads/saves, even with lock keys.
+    int saves = saveCalls, loads = loadCalls;
+    const int forbiddenMods[] = { KMOD_ALT, KMOD_CTRL, KMOD_GUI,
+        KMOD_ALT | KMOD_SHIFT, KMOD_CTRL | KMOD_SHIFT };
+    for (unsigned i = 0; i < sizeof(locks)/sizeof(*locks); ++i) {
+        for (unsigned j = 0; j < sizeof(forbiddenMods)/sizeof(*forbiddenMods); ++j) {
+            for (int f = SDLK_F1; f <= SDLK_F9; ++f) {
+                key(f, forbiddenMods[j] | locks[i], SDL_KEYDOWN, 0);
+                key(f, forbiddenMods[j] | locks[i], SDL_KEYUP, 0);
+            }
+        }
+    }
+    assert(saveCalls == saves && loadCalls == loads);
+    // After the close request, a queued plain F4 must be ignored too.
+    active = false;
+    key(SDLK_F4, 0, SDL_KEYDOWN, 0);
+    key(SDLK_F4, KMOD_SHIFT, SDL_KEYDOWN, 0);
+    key(SDLK_F12, 0, SDL_KEYDOWN, 0);
+    key(SDLK_TAB, 0, SDL_KEYDOWN, 0);
+    key(SDLK_F10, 0, SDL_KEYDOWN, 0);
+    assert(saveCalls == saves && loadCalls == loads && screenshots == 0);
+    assert(!player.runtime.fastForward && !rewinding);
+    active = true;
     failFullscreen = -1;
     key(SDLK_f, KMOD_CTRL, SDL_KEYDOWN, 0);
     assert(!player.fullscreen);
@@ -112,7 +138,7 @@ int main(void) {
     key(SDLK_F12, 0, SDL_KEYDOWN, 0);
     key(SDLK_F12, 0, SDL_KEYDOWN, 1); assert(screenshots == 1);
     key(SDLK_r, KMOD_CTRL, SDL_KEYDOWN, 0); assert(resets == 1);
-    puts("SDL2 shortcut dispatch PASS (lock modifiers, holds, repeat, pause/step, fullscreen failure, states)");
+    puts("SDL2 shortcut dispatch PASS (lock modifiers, holds, repeat, pause/step, fullscreen failure, states, Alt+F4, queued keys after close)");
 }
 '''
 with tempfile.TemporaryDirectory() as directory:

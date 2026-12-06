@@ -166,6 +166,7 @@ anterior). Não é normal aparecer `The game crashed!`, `Illegal opcode` ou
 `Jumped to invalid address` nessa operação.
 
 Foi reportado esse crash sobretudo fazendo rewind pouco depois de iniciar.
+Após a correção, o utilizador confirmou que o rewind funciona no seu equipamento.
 Os testes locais encontraram corrupção quando o cálculo de uma diferença
 ainda estava pendente no worker; o append/restauro agora termina esse trabalho
 sob o mutex antes de mexer nos dois snapshots. Corrigiram-se também acessos
@@ -227,6 +228,23 @@ Se ainda falhar, recolher:
 3. Estado de Num Lock/Caps Lock e se o problema ocorre também com Ctrl esquerdo.
 4. Mensagens da consola com `logLevel=15`.
 5. Qual ação foi testada (premir/manter/soltar) e se o jogo estava pausado.
+
+### Aviso do slot 4 ao fechar
+
+Uma revisão anterior aceitava Alt+F4 como se fosse F4 simples e tentava
+carregar `jogo.ss4` antes do fecho do Windows. Na revisão corrigida, os
+atalhos de estados só aceitam nenhuma tecla modificadora (load) ou Shift
+(save), ignorando Num/Caps Lock. Ctrl/Alt/GUI não ativam save/load.
+Os eventos de teclado ainda em fila depois de o core entrar em fecho são
+ignorados. O aviso de ficheiro de estado inexistente mantém-se para pedidos
+reais de load: não é suprimido globalmente.
+
+Foi também reportado com fecho pela cruz. O caminho `SDL_QUIT` só termina
+o core, não carrega o slot 4; a origem exata nesse caso não foi confirmada
+sem observar os eventos na máquina. A proteção contra teclas em fila cobre
+eventos posteriores ao pedido de fecho. Se persistir ao usar só a cruz numa
+sessão nova sem premir F4/Alt+F4, recolher novamente a mensagem e a build.
+Este aviso refere-se a `.ss4`, não é por si só um erro de gravação do `.sav`.
 
 ## 8. Restantes opções do modelo INI
 
