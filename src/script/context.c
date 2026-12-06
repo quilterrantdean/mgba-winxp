@@ -18,14 +18,10 @@ static void _createTLS(void) {
 	ThreadLocalInitKey(&_threadContext);
 }
 #elif _WIN32
-static INIT_ONCE _contextOnce = INIT_ONCE_STATIC_INIT;
+static ThreadOnce _contextOnce = THREAD_ONCE_INIT;
 
-static BOOL CALLBACK _createTLS(PINIT_ONCE once, PVOID param, PVOID* context) {
-	UNUSED(once);
-	UNUSED(param);
-	UNUSED(context);
+static void _createTLS(void) {
 	ThreadLocalInitKey(&_threadContext);
-	return TRUE;
 }
 #endif
 
@@ -98,7 +94,7 @@ void mScriptContextInit(struct mScriptContext* context) {
 #ifdef USE_PTHREADS
 	pthread_once(&_contextOnce, _createTLS);
 #elif _WIN32
-	InitOnceExecuteOnce(&_contextOnce, _createTLS, NULL, 0);
+	ThreadOnceRun(&_contextOnce, _createTLS);
 #endif
 	HashTableInit(&context->rootScope, 0, (void (*)(void*)) mScriptValueDeref);
 	HashTableInit(&context->engines, 0, _engineContextDestroy);

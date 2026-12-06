@@ -23,11 +23,8 @@ CXX_GUARD_START
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-// Require Windows 7 or newer
+// Default to Windows 7, but honor an older API level selected by the build.
 #ifndef _WIN32_WINNT
-#define _WIN32_WINNT 0x0601
-#elif _WIN32_WINNT < 0x0601
-#undef _WIN32_WINNT
 #define _WIN32_WINNT 0x0601
 #endif
 // WinSock2 gets very angry if it's included too late

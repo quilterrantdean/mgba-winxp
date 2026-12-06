@@ -242,11 +242,13 @@ void mCoreConfigDirectory(char* out, size_t outLength) {
 #ifdef _WIN32
 	WCHAR wpath[MAX_PATH];
 	WCHAR wprojectName[MAX_PATH];
-	WCHAR* home;
+	WCHAR home[MAX_PATH];
 	MultiByteToWideChar(CP_UTF8, 0, projectName, -1, wprojectName, MAX_PATH);
-	SHGetKnownFolderPath(&FOLDERID_RoamingAppData, 0, NULL, &home);
+	if (FAILED(SHGetFolderPathW(NULL, CSIDL_APPDATA | CSIDL_FLAG_CREATE, NULL, SHGFP_TYPE_CURRENT, home))) {
+		out[0] = '\0';
+		return;
+	}
 	StringCchPrintfW(wpath, MAX_PATH, L"%ws\\%ws", home, wprojectName);
-	CoTaskMemFree(home);
 	CreateDirectoryW(wpath, NULL);
 	if (PATH_SEP[0] != '\\') {
 		WCHAR* pathSep;

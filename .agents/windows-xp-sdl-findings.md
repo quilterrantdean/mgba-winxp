@@ -1,0 +1,93 @@
+# Achados: mGBA SDL portátil para Windows XP
+
+Documento de passagem para continuar o trabalho numa branch dedicada ao SDL. Regista o que foi verificado nesta sessão e o que ainda precisa de teste no computador real.
+
+## Objetivo de hardware
+
+- Windows XP SP3, 32 bits.
+- Pentium 4 HT Prescott, com SSE3.
+- GeForce FX 5200 AGP, 128 MB, barramento de 64 bits.
+- Objetivo: distribuição portátil e autónoma, apenas com o frontend SDL.
+
+A otimização atual usa o perfil de compilação `i686`, API Windows XP (`0x0501`) e opções GCC `-march=prescott -mtune=prescott -mfpmath=sse`. Isto direciona o código para o processador indicado, mas não substitui testes de desempenho e estabilidade no computador real.
+
+## Estado e validação
+
+### Sessão anterior (branch combinada, referência)
+
+- O trabalho dessa sessão está na branch `arena/f3c77b09-mgba-winxp` (`a82acac`), baseada originalmente em `134f58970928c8459f628e931f8ce00e70c4912f`.
+- A configuração SDL foi introduzida no commit `68719a3`; o estado enviado mais recente é `69bea27`.
+- O workflow [Windows XP Prescott](https://github.com/quilterrantdean/mgba-winxp/actions/runs/47652422013) terminou com sucesso. Compilou SDL 2.0.22 e mGBA para XP x86, verificou o executável e as dependências e publicou o pacote. O build Qt foi restaurado da cache nessa execução, não reconstruído desde o início.
+- O artefacto dessa sessão ainda era combinado: incluía `mgba.exe`, `mgba-sdl.exe` e runtime Qt.
+
+### Esta sessão (branch SDL-only)
+
+- Branch `arena/cd0b18d6-mgba-winxp`, base limpa `134f589` (= `master` atual, já atualizado com o upstream). Não houve merge da branch combinada: portação seletiva apenas de XP/SDL, sem nenhum ficheiro Qt.
+- Decisões acordadas antes de portar: (1) **só o validado** — sem proporção/escala inteira nova, imagem continua esticada à janela; (2) **renderer automático** D3D+vsync → D3D → software, sem opção no INI; (3) executável `mgba-sdl.exe`, artefacto `mgba-sdl-windows-xp-i686-prescott`; (4) **um só workflow** XP nesta branch (`.github/workflows/windows-xp-sdl-prescott.yml`, trigger `push` limitado a esta branch) — o workflow combinado Qt+SDL anterior não foi portado, para não correr build Qt desnecessariamente. Perfil de features/LTO mantido igual ao validado, só com `BUILD_QT=OFF`.
+- O workflow **não executa os programas num Windows XP real**. A GeForce FX 5200 e o Pentium 4 ainda precisam de teste físico.
+
+## Configuração portátil SDL
+
+Ficheiros criados:
+
+- `res/mgba-sdl-config.ini` — modelo de configuração, distribuído como `config.ini` ao lado do executável.
+- `res/mgba-sdl-portable.ini` — contém `[portable] path=.` e é distribuído como `portable.ini` para manter os dados/configuração no diretório do pacote.
+
+O modelo tem 42 opções ativas em `[ports.sdl]`, 10 bindings de teclado em `[gba.input.SDLK]` e 18 entradas de controlador em `[gba.input.SDLC]`. Abrange BIOS, vídeo, áudio, velocidade/rewind, comportamento ao perder foco/minimizar, save states, cheats, registo e opções GB/GBA. Os caminhos de BIOS e pastas de dados e as cores de paleta são exemplos comentados.
+
+O código SDL foi alterado para ler/aplicar também:
+
+- `videoScale` (1–16), se a escala não tiver sido indicada na linha de comandos;
+- `sampleRate`;
+- volume/mute e opções de fast-forward ao segurar Tab;
+- flags de dados adicionais dos save states;
+- pause e mute ao perder foco ou minimizar;
+- nomes SDL para bindings de teclado e botões de controlador.
+
+As opções de filtragem, mistura de frames e escala OpenGL não estão no modelo XP, porque não têm efeito neste build sem o backend OpenGL do mGBA. Os bindings por nome e as opções de runtime foram compilados, mas ainda não foram testados no XP com teclado/controlador.
+
+## Vídeo, renderer e VSync
+
+### Escolha da API
+
+Não existe opção no `config.ini` para escolher Direct3D, OpenGL ou software. No workflow XP, o backend OpenGL/GLES do mGBA está desativado (`BUILD_GL`, `BUILD_GLES2`, `BUILD_GLES3` e `USE_EPOXY` desligados). O SDL 2.0.22 é compilado estaticamente com DirectX/renderer D3D e XInput; OpenGL, GLES e Vulkan do SDL estão desligados.
+
+O frontend usa o renderer SDL2 e deixa o SDL escolher o driver (`SDL_CreateRenderer` com seleção automática). O código tenta, por ordem:
+
+1. renderer acelerado com `PRESENTVSYNC`;
+2. renderer acelerado sem VSync;
+3. renderer por software.
+
+Assim, o build inclui suporte Direct3D, mas a escolha efetiva é automática; o ficheiro INI não a controla.
+
+### `videoSync` não é o VSync do renderer
+
+`videoSync=0/1` controla a sincronização interna dos frames do mGBA. Não força nem desativa o VSync da apresentação SDL. O pedido de VSync do renderer é feito automaticamente na primeira tentativa e há fallback sem VSync.
+
+### Fullscreen, proporção e escala inteira
+
+No renderer SDL desta build, a textura é desenhada para a área completa da janela. Em fullscreen, isto pode esticar a imagem à proporção do monitor. Não há, nesta versão, uma opção funcional para manter a proporção nem para escala inteira. `videoScale` controla o tamanho inicial da janela; não resolve a escala em fullscreen.
+
+Para oferecer essas opções será necessário alterar o desenho SDL: calcular um retângulo de destino centrado que preserve a proporção e, se pedido, limitar a escala ao maior múltiplo inteiro possível. Só depois faz sentido expor os controlos correspondentes no INI. **Decisão desta sessão SDL-only: não implementar já** — portar só o validado (stretch) e tratar proporção/escala inteira numa sessão seguinte, com teste no hardware real.
+
+## Crash e recolha de diagnóstico
+
+Foi corrigido um risco de crash ao fechar o renderer SDL por software: `outputBuffer` aponta para memória pertencente à textura bloqueada pelo SDL, não memória alocada com `malloc`. A rotina de fecho chamava `free(outputBuffer)` quando a escala era maior que 1; essa libertação foi removida. É um defeito concreto corrigido, mas **não foi confirmado que fosse a causa do crash anteriormente relatado**.
+
+Na branch combinada, os eventos tablet/Wintab do Qt foram desativados como diagnóstico; a relação com o crash não foi confirmada. Essa alteração é específica do Qt e não deve ser portada para uma branch SDL-only sem necessidade.
+
+Para recolher dados com o Dr. Watson no XP:
+
+- `Number of Instructions`: 20; `Number of Errors To Save`: 10 (20 se houver muitas tentativas).
+- `Crash Dump Type`: `Full`, se houver espaço. O dump pode conter dados do jogo/save na memória; considerar isso antes de o partilhar.
+- Ativar `Dump Symbol Table`, `Dump All Thread Contexts` e `Create Crash Dump File`. A notificação visual é opcional.
+- Usar, por exemplo, `C:\drwatson`; guardar o log e `user.dmp` após uma reprodução. Copiar/renomear os ficheiros antes de repetir, pois o dump pode ser substituído e o log pode ser anexado.
+
+## Próximos passos
+
+1. ~~Usar uma base mGBA limpa e atualizada e portar seletivamente só XP/SDL.~~ Feito nesta branch.
+2. ~~Remover do workflow Qt/bibliotecas/ficheiros Qt; um só workflow SDL.~~ Feito: `.github/workflows/windows-xp-sdl-prescott.yml`, artefacto `mgba-sdl-windows-xp-i686-prescott` só com `mgba-sdl.exe`.
+3. Implementar e testar proporção e escala inteira em fullscreen antes de anunciar essas opções no INI. (Adiado por decisão: só o validado nesta sessão.)
+4. Testar no equipamento: arranque, Direct3D e fallback software, fullscreen, som, teclado/controlador, fast-forward, focus/minimização, save/load e encerramento sem crash.
+5. Guardar o log do Dr. Watson e, se necessário, o dump da reprodução do crash.
+6. Se esta branch for fundida para `master`, retirar o filtro `branches:` do trigger `push` do workflow para ele voltar a correr em pushes para master.

@@ -27,14 +27,10 @@ static void _createTLS(void) {
 	ThreadLocalInitKey(&_contextKey);
 }
 #elif _WIN32
-static INIT_ONCE _contextOnce = INIT_ONCE_STATIC_INIT;
+static ThreadOnce _contextOnce = THREAD_ONCE_INIT;
 
-static BOOL CALLBACK _createTLS(PINIT_ONCE once, PVOID param, PVOID* context) {
-	UNUSED(once);
-	UNUSED(param);
-	UNUSED(context);
+static void _createTLS(void) {
 	ThreadLocalInitKey(&_contextKey);
-	return TRUE;
 }
 #endif
 
@@ -208,7 +204,7 @@ static THREAD_ENTRY _mCoreThreadRun(void* context) {
 #ifdef USE_PTHREADS
 	pthread_once(&_contextOnce, _createTLS);
 #elif _WIN32
-	InitOnceExecuteOnce(&_contextOnce, _createTLS, NULL, 0);
+	ThreadOnceRun(&_contextOnce, _createTLS);
 #endif
 
 	ThreadLocalSetKey(_contextKey, threadContext);
@@ -715,7 +711,7 @@ struct mCoreThread* mCoreThreadGet(void) {
 #ifdef USE_PTHREADS
 	pthread_once(&_contextOnce, _createTLS);
 #elif _WIN32
-	InitOnceExecuteOnce(&_contextOnce, _createTLS, NULL, 0);
+	ThreadOnceRun(&_contextOnce, _createTLS);
 #endif
 	return ThreadLocalGetValue(_contextKey);
 }
