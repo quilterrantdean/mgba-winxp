@@ -370,6 +370,7 @@ void mSDLSWRunloop(struct mSDLRenderer* renderer, void* user) {
 		while (SDL_PollEvent(&event)) {
 			mSDLHandleEvent(context, &renderer->player, &event);
 		}
+		mSDLPlayerUpdateCursor(&renderer->player);
 		if (renderer->player.windowUpdated) {
 			renderer->player.windowUpdated = 0;
 #if SDL_VERSION_ATLEAST(2, 0, 5) && !SDL_VERSION_ATLEAST(3, 0, 0)

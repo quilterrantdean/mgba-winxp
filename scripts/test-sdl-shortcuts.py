@@ -47,6 +47,7 @@ struct mCoreThread { struct Core* core; void (*frameCallback)(struct mCoreThread
 struct mSDLPlayer { int bindings, window, fullscreen, windowUpdated;
     struct { int rewindKey, fpsCounterKey, saveStateFlags, loadStateFlags;
         bool fastForward, rewinding, muteOnRewind, fpsCounterEnabled; } runtime; };
+static void mSDLPlayerCursorActivity(struct mSDLPlayer* p) { (void)p; }
 static bool paused, rewinding, mutedByRewind;
 static int audioSettingsUpdates;
 static bool active = true;

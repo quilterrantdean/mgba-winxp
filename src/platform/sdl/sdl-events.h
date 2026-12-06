@@ -90,6 +90,11 @@ struct mSDLPlayer {
 		bool pausedByWindow;
 		bool videoSyncSuspendedForPause;
 		bool mutedByWindow;
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+		int cursorHideDelay;
+		Uint32 cursorLastActivity;
+		bool cursorHidden;
+#endif
 	} runtime;
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	SDL_Window* window;
@@ -140,6 +145,9 @@ void mSDLPlayerLoadConfig(struct mSDLPlayer*, const struct Configuration*);
 void mSDLPlayerSaveConfig(const struct mSDLPlayer*, struct Configuration*);
 
 void mSDLInitBindingsGBA(struct mInputMap* inputMap);
+
+void mSDLPlayerCursorActivity(struct mSDLPlayer*);
+void mSDLPlayerUpdateCursor(struct mSDLPlayer*);
 
 struct mCoreThread;
 void mSDLHandleEvent(struct mCoreThread* context, struct mSDLPlayer* sdlContext, const union SDL_Event* event);

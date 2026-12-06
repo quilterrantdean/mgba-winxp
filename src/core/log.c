@@ -262,10 +262,16 @@ void _mCoreStandardLog(struct mLogger* logger, int category, enum mLogLevel leve
 void mStandardLoggerInit(struct mStandardLogger* logger) {
 	logger->d.log = _mCoreStandardLog;
 	logger->d.filter = malloc(sizeof(struct mLogFilter));
+	logger->logToStdout = false;
+	logger->logFile = NULL;
 	mLogFilterInit(logger->d.filter);
 }
 
 void mStandardLoggerDeinit(struct mStandardLogger* logger) {
+	if (logger->logFile) {
+		logger->logFile->close(logger->logFile);
+		logger->logFile = NULL;
+	}
 	if (logger->d.filter) {
 		mLogFilterDeinit(logger->d.filter);
 		free(logger->d.filter);
@@ -274,6 +280,10 @@ void mStandardLoggerDeinit(struct mStandardLogger* logger) {
 }
 
 void mStandardLoggerConfig(struct mStandardLogger* logger, struct mCoreConfig* config) {
+	if (logger->logFile) {
+		logger->logFile->close(logger->logFile);
+		logger->logFile = NULL;
+	}
 #ifdef ENABLE_VFS
 	bool logToFile = false;
 	const char* logFile = mCoreConfigGetValue(config, "logFile");
@@ -281,6 +291,11 @@ void mStandardLoggerConfig(struct mStandardLogger* logger, struct mCoreConfig* c
 
 	if (logToFile && logFile) {
 		logger->logFile = VFileOpen(logFile, O_WRONLY | O_CREAT | O_APPEND);
+		if (!logger->logFile) {
+			fprintf(stderr, "Could not open log file '%s' for writing.\n", logFile);
+		}
+	} else if (logToFile) {
+		fprintf(stderr, "logToFile is enabled but logFile is not set.\n");
 	}
 #endif
 	mCoreConfigGetBoolValue(config, "logToStdout", &logger->logToStdout);

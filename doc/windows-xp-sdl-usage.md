@@ -101,6 +101,11 @@ atual. Alt/Shift extra não fazem parte de Ctrl+F/P/N/R/F8.
 A repetição automática de uma tecla mantida não repete os comandos de uma
 só pressão. Para vários frames com Ctrl+N, largar e premir de novo.
 
+Em fullscreen, o ponteiro do rato oculta-se após **2 segundos** sem atividade
+do rato e reaparece ao mover, clicar ou usar a roda. Em janela, permanece
+visível; também volta a aparecer ao sair de fullscreen ou perder foco. Ajusta
+`cursorHideDelay` em segundos no INI; `0` desativa o auto-hide.
+
 ### Teclado português: rewind não é frame advance
 
 No código original, rewind é `SDLK_BACKQUOTE` (nome SDL **Backquote**, acento
@@ -139,6 +144,7 @@ os botões de jogo ou com os restantes atalhos. Depois de editar, reiniciar.
 | `fpsTarget=60.0` | Alvo de sincronização do core/áudio; não é a medição exibida |
 | `fpsCounter=1` | Mostra FPS medido e velocidade nativa (ex.: `59.7 FPS 100%`); usar `0` para ocultar. Em janela usa a barra de título, sem cópia de overlay; em fullscreen, o canto do ecrã. Atualiza aproximadamente duas vezes por segundo |
 | `fpsCounterKey=F8` | Ctrl+F8 alterna o OSD durante a sessão; mudar o nome SDL da tecla para reatribuir. F8 sem Ctrl continua a ser o atalho de estado |
+| `cursorHideDelay=2` | Em fullscreen, oculta o cursor após este número de segundos sem atividade; movimento/clique/roda mostram-no. `0` desativa |
 | `audioSync=1` | Espera do core sincronizada com áudio durante execução normal |
 | `videoSync=0` | Espera interna core/apresentação desligada; **não controla o VSync SDL** |
 | `fastForwardHeldRatio=-1` | Tab retira a espera de áudio e de vídeo do core; sem limite de velocidade intencional |
@@ -211,10 +217,23 @@ mensagens INFO. Alterar uma opção de cada vez e guardar uma cópia do INI.
 - Screenshot: só a imagem em PNG, não um save. Falha não prova, por si só,
   problema de teclado: `Failed to take screenshot` confirma que F12 chegou
   ao código e que a operação posterior falhou.
-- `logLevel=7` mostra FATAL/ERROR/WARN; para ver também mensagens INFO
-  (`State N saved/loaded`, `Screenshot saved`, etc.), usar **`logLevel=15`**.
-  Com `logToStdout=1`, abrir pela consola para ler as mensagens. Se usar
-  `logToFile=1`, preferir um caminho absoluto em `logFile` durante diagnóstico.
+- O INI distribuído começa com `logLevel=7` e `logToFile=0`. `logToFile=1`
+  só escolhe o destino; não ativa os níveis INFO. Para obter um ficheiro com
+  as mensagens de diagnóstico, definir em conjunto:
+
+  ```ini
+  logLevel=15
+  logToFile=1
+  logFile=C:\mGBA\mgba.log
+  ```
+
+  A pasta indicada tem de existir e permitir escrita; usar caminho absoluto,
+  pois um caminho relativo é resolvido a partir da pasta de trabalho do processo.
+  `logLevel=15` inclui FATAL/ERROR/WARN/INFO. O renderer e o áudio são registados
+  em `src/platform/sdl/sw-sdl2.c` (`Using SDL video renderer …`) e
+  `src/platform/sdl/sdl-audio.c` (`Opened SDL audio with …`). Se o ficheiro não
+  puder ser aberto (ou `logFile` não estiver definido), a consola avisa.
+  Com `logToStdout=1`, as mensagens do próprio emulador também saem na consola.
 
 ## 7. Fullscreen e problemas persistentes
 
@@ -282,6 +301,7 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `bios`, `gba.bios`, `gb.bios`, `gbc.bios`, `sgb.bios` (comentados) | Caminhos opcionais de BIOS; preferir absolutos para evitar ambiguidade |
 | `sgb.borders=1` | Bordas Super Game Boy quando aplicáveis; não é controlo de proporção do renderer SDL |
 | `fullscreen=0` | Estado inicial da janela; Ctrl+F altera só a sessão |
+| `cursorHideDelay=2` | Segundos sem atividade do rato até ocultar o cursor em fullscreen; `0` desativa; movimento/clique/roda reexibem-no |
 | `videoScale=1` | Multiplicador inicial 1–16, se não sobreposto pelo multiplicador da linha de comandos; não define escala fullscreen |
 | `lockAspectRatio=1` | Preserva a proporção nativa do frame; ajusta e centra a imagem com barras pretas se necessário |
 | `lockIntegerScaling=1` | Usa um único fator inteiro em X/Y quando cabe; implica proporção e reduz proporcionalmente se nem 1× couber |
@@ -295,8 +315,8 @@ opções Qt esperando que criem menus ou atalhos neste frontend.
 | `muteOnFocusLost=0` / `muteOnMinimize=0` | Mute automático de janela, separado do mute global |
 | `cheatAutoload=1` | Tenta carregar `.cheats` com o nome-base do jogo |
 | `cheatAutosave=1` | Ativa autosave do dispositivo de cheats; não fornece editor de cheats SDL |
-| `logLevel=7` | Máscara de logging: 1 fatal + 2 erro + 4 aviso; acrescentar 8 para INFO |
-| `logToStdout=1` / `logToFile=0` / `logFile=mgba.log` | Destinos do logger; o nome do ficheiro só é útil com logging para ficheiro ativo |
+| `logLevel=7` | Máscara: 1 fatal + 2 erro + 4 aviso; `15` acrescenta INFO (inclui renderer/áudio) |
+| `logToStdout=1` / `logToFile=0` / `logFile=mgba.log` | Destinos do logger; para ficheiro com INFO, ativar `logToFile=1` **e** `logLevel=15`; `logFile` deve apontar a uma pasta gravável |
 | `allowOpposingDirections=0` | Não permite simultaneamente direções opostas no input emulado |
 | `gba.forceGbp=0` | Não força deteção do Game Boy Player em jogos GBA |
 | `vbaBugCompat=1` | Mantém o modo de compatibilidade de bugs VBA do core; não é um modo de velocidade |
@@ -317,10 +337,10 @@ separadas, não opções de `[ports.sdl]`.
 
 ## 9. Origem da informação (código, não atalhos Qt)
 
-- `src/platform/sdl/sdl-events.c`: `_mSDLHandleKeypress`, `_pauseAfterFrame`,
-  `_mSDLSetFastForward`, `_mSDLUpdateWindowBehavior`, bindings e foco.
+- `src/platform/sdl/sdl-events.c`: `_mSDLHandleKeypress`, cursor auto-hide,
+  `_pauseAfterFrame`, `_mSDLSetFastForward`, `_mSDLUpdateWindowBehavior`, bindings e foco.
 - `src/platform/sdl/main.c`: leitura de `rewindKey`/opções, carregamento do ROM e `.sav`.
-- `src/platform/sdl/sw-sdl2.c`: renderer, loop de apresentação e VSync durante Tab.
+- `src/platform/sdl/sw-sdl2.c`: renderer, cursor timeout, loop de apresentação e VSync durante Tab.
 - `src/core/config.c`: diretório portátil e mapeamento das opções.
 - `src/core/directories.c`: resolução de paths, criação das pastas e destinos.
 - `src/core/core.c`: `.sav`, nomes dos estados e screenshots.
@@ -334,3 +354,6 @@ separadas, não opções de `[ports.sdl]`.
   e worker POSIX real. Não executa o ROM nem a thread/driver do Windows.
 - `scripts/test-sdl-shortcuts.py`: teste do despacho real dos atalhos SDL2 com
   stubs (não testa driver, janela, áudio ou execução no XP).
+- `scripts/test-sdl-cursor.py`: exercita os helpers de timeout com relógio SDL
+  determinístico e verifica o despacho de eventos do rato; não testa a janela,
+  o driver gráfico ou Windows XP real.

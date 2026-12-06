@@ -94,6 +94,9 @@ int main(int argc, char** argv) {
 		mArgumentsDeinit(&args);
 		return 1;
 	}
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	SDL_ShowCursor(SDL_ENABLE);
+#endif
 
 	renderer.core = mCoreFind(args.fname);
 	if (!renderer.core) {
@@ -126,6 +129,9 @@ int main(int argc, char** argv) {
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "logToStdout", true);
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "fpsCounter", true);
 	mCoreConfigSetDefaultIntValue(&renderer.core->config, "muteOnRewind", false);
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	mCoreConfigSetDefaultIntValue(&renderer.core->config, "cursorHideDelay", 2);
+#endif
 	mCoreConfigLoadDefaults(&renderer.core->config, &opts);
 	mCoreLoadConfig(renderer.core);
 	renderer.player.runtime.fpsCounterEnabled = true;
@@ -172,6 +178,15 @@ int main(int argc, char** argv) {
 	mCoreConfigGetBoolValue(&renderer.core->config, "fastForwardMute", &renderer.player.runtime.fastForwardMute);
 	renderer.player.runtime.muteOnRewind = false;
 	mCoreConfigGetBoolValue(&renderer.core->config, "muteOnRewind", &renderer.player.runtime.muteOnRewind);
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	renderer.player.runtime.cursorHideDelay = 2;
+	mCoreConfigGetIntValue(&renderer.core->config, "cursorHideDelay", &renderer.player.runtime.cursorHideDelay);
+	if (renderer.player.runtime.cursorHideDelay < 0) {
+		renderer.player.runtime.cursorHideDelay = 0;
+	} else if (renderer.player.runtime.cursorHideDelay > 86400) {
+		renderer.player.runtime.cursorHideDelay = 86400;
+	}
+#endif
 	renderer.player.runtime.loadStateFlags = SAVESTATE_SCREENSHOT | SAVESTATE_RTC;
 	mCoreConfigGetIntValue(&renderer.core->config, "loadStateExtdata", &renderer.player.runtime.loadStateFlags);
 	renderer.player.runtime.saveStateFlags = SAVESTATE_SAVEDATA | SAVESTATE_SCREENSHOT | SAVESTATE_RTC;
@@ -223,6 +238,7 @@ int main(int argc, char** argv) {
 	mSDLEventsLoadConfig(&renderer.events, mCoreConfigGetInput(&renderer.core->config));
 	mSDLAttachPlayer(&renderer.events, &renderer.player, -1);
 	mSDLPlayerLoadConfig(&renderer.player, mCoreConfigGetInput(&renderer.core->config));
+	mSDLPlayerCursorActivity(&renderer.player);
 
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	renderer.core->setPeripheral(renderer.core, mPERIPH_RUMBLE, &renderer.player.rumble.d.d);
@@ -232,6 +248,7 @@ int main(int argc, char** argv) {
 
 	// TODO: Use opts and config
 	ret = mSDLRun(&renderer, &args);
+	mSDLPlayerCursorActivity(&renderer.player);
 	mSDLDetachPlayer(&renderer.events, &renderer.player);
 	mInputMapDeinit(&renderer.core->inputMap);
 

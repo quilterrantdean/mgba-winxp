@@ -163,6 +163,7 @@ void mSDLGLCommonRunloop(struct mSDLRenderer* renderer, void* user) {
 				renderer->player.windowUpdated = 0;
 			}
 		}
+		mSDLPlayerUpdateCursor(&renderer->player);
 		renderer->core->currentVideoSize(renderer->core, &renderer->width, &renderer->height);
 		struct mRectangle dims;
 		v->layerDimensions(v, VIDEO_LAYER_IMAGE, &dims);

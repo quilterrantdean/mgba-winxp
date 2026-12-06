@@ -100,6 +100,10 @@ DirectSound. A placa não executa a emulação nem o resampling: o core e o
 resampler sinc (16 amostras por canal) continuam a consumir CPU. Com
 `logLevel=15`, o log INFO mostra o backend/formato de áudio negociado e o nome
 (flags) do renderer escolhido, útil para confirmar se houve fallback para software.
+O INI distribuído tem `logLevel=7` e `logToFile=0`: para registar esses INFO num
+ficheiro, ativar ambos `logLevel=15` e `logToFile=1` e indicar em `logFile` um
+caminho absoluto gravável. Os pontos de emissão são `sw-sdl2.c` (renderer) e
+`sdl-audio.c` (backend/formato de áudio).
 
 Não há opção no `config.ini` para escolher Direct3D/OpenGL/software:
 o frontend usa `SDL_CreateRenderer` com seleção automática e fallbacks
@@ -133,6 +137,11 @@ usa os frames emulados (também acompanha fast-forward), atualiza a cada 500 ms
 e não acrescenta uma cópia de overlay por frame em modo janela. `fpsTarget`
 continua a ser apenas o alvo de sincronização. `muteOnRewind=1` silencia o
 áudio enquanto a tecla de rewind estiver premida; por omissão é `0`.
+
+Em fullscreen, o cursor do rato oculta-se após 2 segundos sem atividade
+(movimento, clique ou roda) e reaparece ao detetar nova atividade. Em janela,
+ao perder foco ou ao sair de fullscreen fica visível. `cursorHideDelay` configura
+o atraso em segundos; `0` desativa o auto-hide.
 
 ## Verificação e limitações
 

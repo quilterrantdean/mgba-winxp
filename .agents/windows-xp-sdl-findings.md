@@ -231,7 +231,16 @@ Para recolher dados com o Dr. Watson no XP:
   permite diagnóstico. SDL seleciona DirectSound por padrão sem override e
   abre o dispositivo Windows predefinido; a emulação e resampling sinc (16
   taps/canal) continuam CPU-side, sem offload Audigy relevante. Testes locais
-  de atalhos/OSD/scaling/rewind passaram; CI para este follow-up ainda pendente.
-  Performance variável não foi localizada sem dados da máquina: usar Ctrl+F8
-  para A/B do OSD, depois `rewindEnable=0` (reiniciar) e recolher os INFO logs.
-  Não há display/Windows XP neste sandbox para benchmark ou verificação visual.
+  de atalhos/OSD/scaling/rewind passaram; CI `47683405618` passou cross-build
+  XP SDL2, testes e verificações PE/imports. Performance variável não foi
+  localizada sem dados da máquina: usar Ctrl+F8 para A/B do OSD, depois
+  `rewindEnable=0` (reiniciar) e recolher os INFO logs. Não há display/Windows XP
+  neste sandbox para benchmark ou verificação visual.
+- Follow-up pedido: esconder o cursor apenas em fullscreen após 2 s sem atividade
+  do rato; mover/clicar/roda e foco/toggle voltam a mostrá-lo; `cursorHideDelay`
+  configura segundos (0 desativa). Diagnóstico de log vazio: INI padrão tem
+  `logLevel=7` (filtra INFO) e `logToFile=0`; ativar ficheiro requer ambos
+  `logToFile=1` e `logLevel=15`, e `logFile` é relativo à pasta de trabalho.
+  As mensagens INFO estão em `src/platform/sdl/sw-sdl2.c` (renderer) e
+  `src/platform/sdl/sdl-audio.c` (áudio). Logger agora fecha o VFile ao sair e
+  avisa na consola se não conseguir abrir o ficheiro.

@@ -157,6 +157,49 @@ bool mSDLInitEvents(struct mSDLEvents* context) {
 	return true;
 }
 
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+static void _mSDLSetCursorVisibility(struct mSDLPlayer* sdlContext, bool visible) {
+	if (sdlContext->runtime.cursorHidden == !visible) {
+		return;
+	}
+	if (SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE) >= 0) {
+		sdlContext->runtime.cursorHidden = !visible;
+	}
+}
+
+void mSDLPlayerCursorActivity(struct mSDLPlayer* sdlContext) {
+	if (!sdlContext) {
+		return;
+	}
+	sdlContext->runtime.cursorLastActivity = SDL_GetTicks();
+	_mSDLSetCursorVisibility(sdlContext, true);
+}
+
+void mSDLPlayerUpdateCursor(struct mSDLPlayer* sdlContext) {
+	if (!sdlContext) {
+		return;
+	}
+	if (!sdlContext->fullscreen || !sdlContext->runtime.focused ||
+	    sdlContext->runtime.minimized || sdlContext->runtime.cursorHideDelay <= 0) {
+		_mSDLSetCursorVisibility(sdlContext, true);
+		return;
+	}
+
+	Uint32 hideDelay = (Uint32) sdlContext->runtime.cursorHideDelay * 1000U;
+	if (SDL_GetTicks() - sdlContext->runtime.cursorLastActivity >= hideDelay) {
+		_mSDLSetCursorVisibility(sdlContext, false);
+	}
+}
+#else
+void mSDLPlayerCursorActivity(struct mSDLPlayer* sdlContext) {
+	UNUSED(sdlContext);
+}
+
+void mSDLPlayerUpdateCursor(struct mSDLPlayer* sdlContext) {
+	UNUSED(sdlContext);
+}
+#endif
+
 void mSDLDeinitEvents(struct mSDLEvents* context) {
 	size_t i;
 	for (i = 0; i < SDL_JoystickListSize(&context->joysticks); ++i) {
@@ -904,6 +947,7 @@ static void _mSDLHandleKeypress(struct mCoreThread* context, struct mSDLPlayer* 
 					if (SDL_SetWindowFullscreen(sdlContext->window, sdlContext->fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) == 0) {
 						sdlContext->fullscreen = !sdlContext->fullscreen;
 						sdlContext->windowUpdated = 1;
+						mSDLPlayerCursorActivity(sdlContext);
 					} else {
 						mLOG(SDL_EVENTS, WARN, "Fullscreen failed: %s", SDL_GetError());
 					}
@@ -1011,19 +1055,23 @@ static void _mSDLHandleWindowEvent(struct mCoreThread* context, struct mSDLPlaye
 		break;
 	case SDL_WINDOWEVENT_FOCUS_LOST:
 		sdlContext->runtime.focused = false;
+		mSDLPlayerCursorActivity(sdlContext);
 		_mSDLUpdateWindowBehavior(context, sdlContext);
 		break;
 	case SDL_WINDOWEVENT_FOCUS_GAINED:
 		sdlContext->runtime.focused = true;
+		mSDLPlayerCursorActivity(sdlContext);
 		_mSDLUpdateWindowBehavior(context, sdlContext);
 		break;
 	case SDL_WINDOWEVENT_MINIMIZED:
 		sdlContext->runtime.minimized = true;
+		mSDLPlayerCursorActivity(sdlContext);
 		_mSDLUpdateWindowBehavior(context, sdlContext);
 		break;
 	case SDL_WINDOWEVENT_MAXIMIZED:
 	case SDL_WINDOWEVENT_RESTORED:
 		sdlContext->runtime.minimized = false;
+		mSDLPlayerCursorActivity(sdlContext);
 		_mSDLUpdateWindowBehavior(context, sdlContext);
 		break;
 	}
@@ -1134,6 +1182,14 @@ void mSDLHandleEvent(struct mCoreThread* context, struct mSDLPlayer* sdlContext,
 		break;
 	case SDL_JOYAXISMOTION:
 		_mSDLHandleJoyAxis(context, sdlContext, &event->jaxis);
+		break;
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
+	case SDL_MOUSEMOTION:
+	case SDL_MOUSEBUTTONDOWN:
+	case SDL_MOUSEBUTTONUP:
+	case SDL_MOUSEWHEEL:
+		mSDLPlayerCursorActivity(sdlContext);
 		break;
 #endif
 	case SDL_KEYDOWN:
